@@ -1,0 +1,116 @@
+ROLE_STUDENT = "STUDENT"
+ROLE_CLUB_ADMIN = "CLUB_ADMIN"
+ROLE_EVENT_COORDINATOR = "EVENT_COORDINATOR"
+ROLE_CHECKIN_VOLUNTEER = "CHECKIN_VOLUNTEER"
+ROLE_FINANCE_TEAM = "FINANCE_TEAM"
+ROLE_LAKSHYA_TECH = "LAKSHYA_TECH"
+ROLE_FESTIVAL_ADMIN = "FESTIVAL_ADMIN"
+ROLE_SUPER_ADMIN = "SUPER_ADMIN"
+
+ALL_ROLES = {
+    ROLE_STUDENT: "Default student or external attendee account",
+    ROLE_CLUB_ADMIN: "Manages assigned club profile, events, ticket types, and coordinators",
+    ROLE_EVENT_COORDINATOR: "Manages assigned event details, registrations, and volunteers",
+    ROLE_CHECKIN_VOLUNTEER: "Scans and validates QR tickets at assigned event checkpoints",
+    ROLE_FINANCE_TEAM: "Uploads bank CSVs, reconciles transactions, approves/rejects payments, processes refunds",
+    ROLE_LAKSHYA_TECH: "Monitors platform health, system configs, operational issues, and audit logs",
+    ROLE_FESTIVAL_ADMIN: "Manages festivals (e.g., Instincts), festival passes, schedules, and analytics",
+    ROLE_SUPER_ADMIN: "Full platform administration, approvals, merchant configuration, and policies",
+}
+
+ROLE_PERMISSIONS_MAP = {
+    ROLE_STUDENT: [
+        "event:discover",
+        "booking:create",
+        "booking:view_own",
+        "ticket:view_own",
+    ],
+    ROLE_CLUB_ADMIN: [
+        "org:manage",
+        "event:create",
+        "event:edit",
+        "event:submit",
+        "ticket:manage",
+        "coordinator:assign",
+        "volunteer:assign",
+        "attendee:view",
+        "analytics:view_org",
+        "export:attendees",
+        "finance:view_org_summary",
+    ],
+    ROLE_EVENT_COORDINATOR: [
+        "event:edit",
+        "ticket:manage",
+        "volunteer:assign",
+        "attendee:view",
+        "checkin:stats",
+        "export:attendees",
+    ],
+    ROLE_CHECKIN_VOLUNTEER: [
+        "ticket:checkin",
+        "checkin:stats",
+    ],
+    ROLE_FINANCE_TEAM: [
+        "payment:view_queue",
+        "payment:csv_import",
+        "payment:reconcile",
+        "payment:verify",
+        "refund:process",
+        "export:finance",
+        "audit:view",
+        "analytics:view_finance",
+    ],
+    ROLE_LAKSHYA_TECH: [
+        "system:health",
+        "user:manage",
+        "role:assign",
+        "policy:manage",
+        "audit:view",
+        "analytics:view_system",
+    ],
+    ROLE_FESTIVAL_ADMIN: [
+        "festival:manage",
+        "event:create",
+        "event:edit",
+        "event:submit",
+        "ticket:manage",
+        "coordinator:assign",
+        "volunteer:assign",
+        "attendee:view",
+        "analytics:view_festival",
+        "export:attendees",
+    ],
+    ROLE_SUPER_ADMIN: [
+        "org:manage",
+        "org:approve",
+        "event:create",
+        "event:edit",
+        "event:submit",
+        "event:approve",
+        "festival:manage",
+        "ticket:manage",
+        "coordinator:assign",
+        "volunteer:assign",
+        "attendee:view",
+        "ticket:checkin",
+        "checkin:stats",
+        "payment:view_queue",
+        "payment:csv_import",
+        "payment:reconcile",
+        "payment:verify",
+        "refund:process",
+        "merchant:configure",
+        "user:manage",
+        "role:assign",
+        "policy:manage",
+        "feature_flag:manage",
+        "system:health",
+        "audit:view",
+        "analytics:view_system",
+        "analytics:view_org",
+        "analytics:view_festival",
+        "analytics:view_finance",
+        "export:attendees",
+        "export:finance",
+    ],
+}

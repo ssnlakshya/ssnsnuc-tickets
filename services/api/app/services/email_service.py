@@ -1,0 +1,49 @@
+from email.message import EmailMessage
+import smtplib
+from typing import List, Tuple
+
+from app.core.config import get_settings
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+# In-memory test capture for development/testing inspection without mocking business logic
+_SENT_EMAILS_OUTBOX: List[dict] = []
+
+
+def get_test_email_outbox() -> List[dict]:
+    return _SENT_EMAILS_OUTBOX
+
+
+def clear_test_email_outbox() -> None:
+    _SENT_EMAILS_OUTBOX.clear()
+
+
+def send_email_sync(to_email: str, subject: str, body_text: str, body_html: str | None = None) -> Tuple[bool, str | None]:
+    settings = get_settings()
+    _SENT_EMAILS_OUTBOX.append(
+        {"to": to_email, "subject": subject, "body_text": body_text, "body_html": body_html}
+    )
+
+    if settings.ENVIRONMENT == "testing":
+        return True, None
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = f"{settings.SMTP_FROM_NAME} <{settings.SMTP_FROM_EMAIL}>"
+    msg["To"] = to_email
+    msg.set_content(body_text)
+    if body_html:
+        msg.add_alternative(body_html, subtype="html")
+
+    try:
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=5) as server:
+            if settings.SMTP_USE_TLS:
+                server.starttls()
+            if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
+                server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+            server.send_message(msg)
+        return True, None
+    except Exception as exc:
+        logger.warning("smtp_delivery_failed_dev_logged", to=to_email, subject=subject, error=str(exc))
+        return False, str(exc)
