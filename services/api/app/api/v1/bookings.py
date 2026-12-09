@@ -39,7 +39,7 @@ async def list_my_bookings(
     db: AsyncSession = Depends(get_db),
 ):
     bookings = await booking_service.list_my_bookings(db, current_user)
-    return [booking_service.to_booking_summary(b) for b in bookings]
+    return await booking_service.enrich_bookings_with_attempts(db, bookings)
 
 
 @router.get("/{booking_id}", response_model=BookingSummaryResponse)
@@ -57,7 +57,7 @@ async def get_booking(
         raise NotFoundError("Booking not found.")
     if booking.user_id != current_user.id:
         raise ForbiddenError("Access denied.")
-    return booking_service.to_booking_summary(booking)
+    return (await booking_service.enrich_bookings_with_attempts(db, [booking]))[0]
 
 
 @router.post("/{booking_id}/cancel", response_model=BookingSummaryResponse)

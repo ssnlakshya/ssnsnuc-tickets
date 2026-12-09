@@ -80,4 +80,5 @@ class BookingSummaryResponse(BaseModel):
     created_at: datetime
     confirmed_at: Optional[datetime] = None
     items: List[BookingItemSummary] = []
+    payment_attempt: Optional[dict[str, Any]] = None
     tickets: List[TicketPassResponse] = []

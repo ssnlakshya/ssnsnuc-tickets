@@ -216,17 +216,27 @@ export default function MyTicketsPage() {
                 </div>
               </div>
 
-              {b.booking_type === "FREE" && b.status === "CONFIRMED" && (
-                <button
-                  type="button"
-                  disabled={cancelMutation.isPending}
-                  onClick={() => cancelMutation.mutate(b.id)}
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-red-500/40 px-4 py-1.5 text-xs font-semibold text-red-400 hover:bg-red-500/10"
-                >
-                  <XCircle className="h-3.5 w-3.5" />
-                  Cancel Registration
-                </button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {b.booking_type === "PAID" && (b.status === "PENDING_PAYMENT" || b.status === "PENDING_VERIFICATION") && (
+                  <Link
+                    href={`/bookings/${b.id}/pay`}
+                    className="inline-flex min-h-[38px] items-center justify-center rounded-full bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white"
+                  >
+                    {b.status === "PENDING_PAYMENT" ? "Complete UPI Payment" : "View Verification Status"}
+                  </Link>
+                )}
+                {b.booking_type === "FREE" && b.status === "CONFIRMED" && (
+                  <button
+                    type="button"
+                    disabled={cancelMutation.isPending}
+                    onClick={() => cancelMutation.mutate(b.id)}
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-red-500/40 px-4 py-1.5 text-xs font-semibold text-red-400 hover:bg-red-500/10"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Cancel Registration
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>

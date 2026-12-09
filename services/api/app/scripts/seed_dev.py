@@ -39,6 +39,7 @@ from app.models.identity import (
 )
 from app.models.operations import FeatureFlag, SystemPolicy
 from app.models.organization import Organization, OrganizationMember, OrganizationSetting
+from app.services.merchant_service import get_active_merchant_config
 from app.services.rbac_service import assign_role_to_user
 
 
@@ -362,6 +363,7 @@ async def run_seed() -> None:
         await seed_rbac_and_policies(db)
         users_by_email = await seed_dev_users(db)
         await seed_dev_ecosystem(db, users_by_email)
+        await get_active_merchant_config(db)
         await db.commit()
     print("Development seed completed successfully.")
 

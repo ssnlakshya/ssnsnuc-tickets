@@ -5,7 +5,7 @@
 - **Phase 1 (Foundation — Monorepo, Docker, FastAPI, Auth, RBAC, Web & Mobile Shells):** Completed
 - **Phase 2 (Event Ecosystem):** Completed
 - **Phase 3 (Free Ticketing):** Completed
-- **Phase 4 (Centralized UPI Payment & CSV Reconciliation):** Pending
+- **Phase 4 (Centralized UPI Payment & CSV Reconciliation):** Completed
 - **Phase 5 (Event Operations & QR Check-in):** Pending
 - **Phase 6 (Instincts & Festival Management):** Pending
 - **Phase 7 (Production Readiness & Verification):** Pending
@@ -40,3 +40,12 @@
   - Phase README: `readme/phase-3-free-ticketing.md`.
 - **Tests Executed**:
   - `services/api/.venv/Scripts/pytest.exe -v`: **6 passed** (including concurrency overselling test).
+
+## Phase 4 — Centralized UPI Payment & CSV Reconciliation
+- **Implemented**:
+  - Models & migration `866555e09bbb_phase_4_payments_reconciliation.py`: `merchant_configurations`, `payment_attempts`, `payment_callback_events`, `bank_import_batches`, `bank_import_rows`, `merchant_transactions`, `payment_reconciliation_records`, `payment_verifications`, `refunds` with partial unique anti-double-spend indexes.
+  - Services & Routes: `merchant_service.py` (re-auth protected), `payment_service.py` (UPI Intent URI, defensive callback handling, reservation expiry), `reconciliation.py` (Pandas CSV preview/confirm, `Decimal` paise normalization, layered matching), `verification_service.py` (review locks, manual match, Finance approve/reject, refunds), `payments.py`, `finance.py`.
+  - Web UIs: Student `/bookings/[id]/pay`, Admin `/merchant` & `/finance`.
+  - Phase README: `readme/phase-4-upi-and-csv-reconciliation.md`.
+- **Tests Executed**:
+  - `services/api/.venv/Scripts/pytest.exe -v`: **8 passed** (including all 27 payment & CSV reconciliation test scenarios).

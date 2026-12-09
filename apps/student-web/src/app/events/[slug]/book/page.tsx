@@ -82,6 +82,33 @@ export default function EventBookPage() {
     },
   });
 
+  const paidBookingMutation = useMutation({
+    mutationFn: async () => {
+      if (!event || !activeTier) throw new Error("Select a ticket tier.");
+      const idemKey = `paid-${event.id}-${user?.id || "anon"}-${Date.now()}`;
+      return api.post<BookingSummary>(
+        "/api/v1/payments/bookings/paid",
+        {
+          event_id: event.id,
+          items: [{ ticket_type_id: activeTier.id, quantity }],
+          is_team_booking: event.is_team_event,
+          team_name: event.is_team_event ? teamName : undefined,
+          attendees: event.is_team_event
+            ? members.map((m, idx) => ({ ...m, is_team_leader: idx === 0 }))
+            : [],
+          form_responses: formResponses,
+        },
+        { "Idempotency-Key": idemKey }
+      );
+    },
+    onSuccess: (booking) => {
+      router.push(`/bookings/${booking.id}/pay`);
+    },
+    onError: (err) => {
+      setError(err instanceof ApiClientError ? err.message : "Could not initiate paid booking.");
+    },
+  });
+
   if (isLoading || !event) {
     return <div className="h-72 animate-pulse rounded-3xl bg-[var(--surface)]" />;
   }
@@ -295,9 +322,16 @@ export default function EventBookPage() {
               {freeBookingMutation.isPending ? "Confirming your QR pass..." : "Confirm Free Registration"}
             </button>
           ) : (
-            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
-              Paid ticket checkout via centralized SSN Lakshya UPI ({formatPaiseToInr((activeTier?.price_paise || 0) * quantity)}) is enabled in Phase 4.
-            </div>
+            <button
+              type="button"
+              disabled={paidBookingMutation.isPending || !activeTier || activeTier.available_count < quantity}
+              onClick={() => paidBookingMutation.mutate()}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-amber-500 px-6 py-3 text-sm font-bold text-black transition hover:bg-amber-400 disabled:opacity-50"
+            >
+              {paidBookingMutation.isPending
+                ? "Reserving seats..."
+                : `Proceed to UPI Payment (${formatPaiseToInr((activeTier?.price_paise || 0) * quantity)})`}
+            </button>
           )}
         </div>
       </div>

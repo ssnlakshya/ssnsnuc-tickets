@@ -452,3 +452,24 @@ async def list_my_bookings(db: AsyncSession, user: User) -> List[Booking]:
         .order_by(Booking.created_at.desc())
     )
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def enrich_bookings_with_attempts(db: AsyncSession, bookings: List[Booking]) -> List[dict]:
+    from app.models.payment import PaymentAttempt
+    from app.services.payment_service import to_payment_attempt_response
+
+    out = []
+    for b in bookings:
+        d = to_booking_summary(b).model_dump()
+        if b.booking_type == "PAID":
+            att = (
+                await db.execute(
+                    select(PaymentAttempt)
+                    .where(PaymentAttempt.booking_id == b.id)
+                    .order_by(PaymentAttempt.created_at.desc())
+                )
+            ).scalars().first()
+            if att:
+                d["payment_attempt"] = to_payment_attempt_response(att).model_dump()
+        out.append(d)
+    return out

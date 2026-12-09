@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.v1 import admin_rbac, auth, bookings, events, health, organizations, passes, uploads, users
+from app.api.v1 import admin_rbac, auth, bookings, events, finance, health, organizations, passes, payments, uploads, users
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
@@ -44,6 +44,8 @@ def create_app() -> FastAPI:
     application.include_router(organizations.router, prefix=settings.API_V1_PREFIX)
     application.include_router(events.router, prefix=settings.API_V1_PREFIX)
     application.include_router(bookings.router, prefix=settings.API_V1_PREFIX)
+    application.include_router(payments.router, prefix=settings.API_V1_PREFIX)
+    application.include_router(finance.router, prefix=settings.API_V1_PREFIX)
     application.include_router(passes.router, prefix=settings.API_V1_PREFIX)
     application.include_router(uploads.router, prefix=settings.API_V1_PREFIX)
 

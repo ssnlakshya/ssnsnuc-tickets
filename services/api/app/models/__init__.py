@@ -28,6 +28,17 @@ from app.models.identity import (
 )
 from app.models.operations import AuditLog, FeatureFlag, FileUpload, SystemPolicy
 from app.models.organization import Organization, OrganizationMember, OrganizationSetting
+from app.models.payment import (
+    BankImportBatch,
+    BankImportRow,
+    MerchantConfiguration,
+    MerchantTransaction,
+    PaymentAttempt,
+    PaymentCallbackEvent,
+    PaymentReconciliationRecord,
+    PaymentVerification,
+    Refund,
+)
 from app.models.ticketing import (
     Booking,
     BookingAttendee,
@@ -77,4 +88,13 @@ __all__ = [
     "Ticket",
     "TicketCheckIn",
     "WaitlistEntry",
+    "MerchantConfiguration",
+    "PaymentAttempt",
+    "PaymentCallbackEvent",
+    "BankImportBatch",
+    "BankImportRow",
+    "MerchantTransaction",
+    "PaymentReconciliationRecord",
+    "PaymentVerification",
+    "Refund",
 ]

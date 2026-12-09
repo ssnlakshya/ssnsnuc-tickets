@@ -2206,6 +2206,973 @@
         ]
       }
     },
+    "/api/v1/payments/merchant": {
+      "get": {
+        "tags": [
+          "Centralized UPI Payments"
+        ],
+        "summary": "Get Active Merchant",
+        "operationId": "get_active_merchant_api_v1_payments_merchant_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantConfigResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Centralized UPI Payments"
+        ],
+        "summary": "Update Merchant Configuration",
+        "operationId": "update_merchant_configuration_api_v1_payments_merchant_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Reauth-Password",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Reauth-Password"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MerchantConfigCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantConfigResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/merchant/history": {
+      "get": {
+        "tags": [
+          "Centralized UPI Payments"
+        ],
+        "summary": "Get Merchant History",
+        "operationId": "get_merchant_history_api_v1_payments_merchant_history_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MerchantConfigResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Get Merchant History Api V1 Payments Merchant History Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payments/bookings/paid": {
+      "post": {
+        "tags": [
+          "Centralized UPI Payments"
+        ],
+        "summary": "Create Paid Booking",
+        "operationId": "create_paid_booking_api_v1_payments_bookings_paid_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaidBookingCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/bookings/{booking_id}/retry": {
+      "post": {
+        "tags": [
+          "Centralized UPI Payments"
+        ],
+        "summary": "Retry Payment",
+        "operationId": "retry_payment_api_v1_payments_bookings__booking_id__retry_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Booking Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAttemptResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/attempts/{attempt_id}/callback": {
+      "post": {
+        "tags": [
+          "Centralized UPI Payments"
+        ],
+        "summary": "Submit Upi Callback",
+        "operationId": "submit_upi_callback_api_v1_payments_attempts__attempt_id__callback_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpiCallbackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/callbacks/unmatched": {
+      "post": {
+        "tags": [
+          "Centralized UPI Payments"
+        ],
+        "summary": "Submit Unmatched Callback",
+        "operationId": "submit_unmatched_callback_api_v1_payments_callbacks_unmatched_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpiCallbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payments/refunds/request": {
+      "post": {
+        "tags": [
+          "Centralized UPI Payments"
+        ],
+        "summary": "Request Manual Refund",
+        "operationId": "request_manual_refund_api_v1_payments_refunds_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/finance/summary": {
+      "get": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Finance Summary",
+        "operationId": "finance_summary_api_v1_finance_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/finance/queue": {
+      "get": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Verification Queue",
+        "operationId": "verification_queue_api_v1_finance_queue_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceQueueItemResponse"
+                  },
+                  "title": "Response Verification Queue Api V1 Finance Queue Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/csv-imports/preview": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Preview Csv",
+        "operationId": "preview_csv_api_v1_finance_csv_imports_preview_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_csv_api_v1_finance_csv_imports_preview_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvBatchPreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/finance/csv-imports/{batch_id}/confirm": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Confirm Csv",
+        "operationId": "confirm_csv_api_v1_finance_csv_imports__batch_id__confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/csv-imports/batches": {
+      "get": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "List Batches",
+        "operationId": "list_batches_api_v1_finance_csv_imports_batches_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/finance/transactions": {
+      "get": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "List Merchant Transactions",
+        "operationId": "list_merchant_transactions_api_v1_finance_transactions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MerchantTransactionResponse"
+                  },
+                  "title": "Response List Merchant Transactions Api V1 Finance Transactions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/verifications/{attempt_id}/lock": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Lock For Review",
+        "operationId": "lock_for_review_api_v1_finance_verifications__attempt_id__lock_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/verifications/{attempt_id}/manual-match": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Manual Match",
+        "operationId": "manual_match_api_v1_finance_verifications__attempt_id__manual_match_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualMatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/verifications/{attempt_id}/approve": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Approve Payment",
+        "operationId": "approve_payment_api_v1_finance_verifications__attempt_id__approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/verifications/{attempt_id}/reject": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Reject Payment",
+        "operationId": "reject_payment_api_v1_finance_verifications__attempt_id__reject_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceRejectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/reconciliation/run": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Rerun Reconciliation",
+        "operationId": "rerun_reconciliation_api_v1_finance_reconciliation_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/finance/reservations/expire-overdue": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Run Reservation Expiry",
+        "operationId": "run_reservation_expiry_api_v1_finance_reservations_expire_overdue_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/finance/refunds": {
+      "get": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "List Refunds",
+        "operationId": "list_refunds_api_v1_finance_refunds_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/finance/refunds/{refund_id}/process": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Process Refund",
+        "operationId": "process_refund_api_v1_finance_refunds__refund_id__process_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "refund_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Refund Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundProcessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/passes/my": {
       "get": {
         "tags": [
@@ -2500,6 +3467,43 @@
         ],
         "title": "AttendeeInput"
       },
+      "Body_preview_csv_api_v1_finance_csv_imports_preview_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "File"
+          },
+          "bank_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Profile",
+            "default": "GENERIC"
+          },
+          "column_mapping_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Mapping Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_preview_csv_api_v1_finance_csv_imports_preview_post"
+      },
       "Body_upload_image_api_v1_uploads_image_post": {
         "properties": {
           "file": {
@@ -2695,6 +3699,17 @@
             "title": "Items",
             "default": []
           },
+          "payment_attempt": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Attempt"
+          },
           "tickets": {
             "items": {
               "$ref": "#/components/schemas/TicketPassResponse"
@@ -2733,6 +3748,66 @@
         },
         "type": "object",
         "title": "CancelBookingRequest"
+      },
+      "CsvBatchPreviewResponse": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Batch Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "total_rows": {
+            "type": "integer",
+            "title": "Total Rows"
+          },
+          "valid_rows": {
+            "type": "integer",
+            "title": "Valid Rows"
+          },
+          "invalid_rows": {
+            "type": "integer",
+            "title": "Invalid Rows"
+          },
+          "duplicate_rows": {
+            "type": "integer",
+            "title": "Duplicate Rows"
+          },
+          "detected_columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Detected Columns"
+          },
+          "preview_rows": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Preview Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "filename",
+          "status",
+          "total_rows",
+          "valid_rows",
+          "invalid_rows",
+          "duplicate_rows",
+          "detected_columns",
+          "preview_rows"
+        ],
+        "title": "CsvBatchPreviewResponse"
       },
       "EventApprovalDecision": {
         "properties": {
@@ -4180,6 +5255,199 @@
         ],
         "title": "ExploreResponse"
       },
+      "FinanceApproveRequest": {
+        "properties": {
+          "merchant_transaction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merchant Transaction Id"
+          },
+          "internal_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_transaction_id"
+        ],
+        "title": "FinanceApproveRequest"
+      },
+      "FinanceQueueItemResponse": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Attempt Id"
+          },
+          "attempt_reference": {
+            "type": "string",
+            "title": "Attempt Reference"
+          },
+          "attempt_status": {
+            "type": "string",
+            "title": "Attempt Status"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Booking Id"
+          },
+          "booking_reference": {
+            "type": "string",
+            "title": "Booking Reference"
+          },
+          "booking_status": {
+            "type": "string",
+            "title": "Booking Status"
+          },
+          "student_name": {
+            "type": "string",
+            "title": "Student Name"
+          },
+          "student_email": {
+            "type": "string",
+            "title": "Student Email"
+          },
+          "event_title": {
+            "type": "string",
+            "title": "Event Title"
+          },
+          "organization_name": {
+            "type": "string",
+            "title": "Organization Name"
+          },
+          "expected_amount_paise": {
+            "type": "integer",
+            "title": "Expected Amount Paise"
+          },
+          "callback_received": {
+            "type": "boolean",
+            "title": "Callback Received"
+          },
+          "callback_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callback Status"
+          },
+          "returned_utr_normalized": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned Utr Normalized"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "is_overdue": {
+            "type": "boolean",
+            "title": "Is Overdue"
+          },
+          "review_locked_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Locked By"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationCandidateResponse"
+            },
+            "type": "array",
+            "title": "Candidates",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "attempt_reference",
+          "attempt_status",
+          "booking_id",
+          "booking_reference",
+          "booking_status",
+          "student_name",
+          "student_email",
+          "event_title",
+          "organization_name",
+          "expected_amount_paise",
+          "callback_received",
+          "created_at",
+          "is_overdue"
+        ],
+        "title": "FinanceQueueItemResponse"
+      },
+      "FinanceRejectRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "allow_resubmission": {
+            "type": "boolean",
+            "title": "Allow Resubmission",
+            "default": false
+          },
+          "internal_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "FinanceRejectRequest"
+      },
       "ForgotPasswordRequest": {
         "properties": {
           "email": {
@@ -4341,6 +5609,249 @@
           "refresh_token"
         ],
         "title": "LogoutRequest"
+      },
+      "ManualMatchRequest": {
+        "properties": {
+          "merchant_transaction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merchant Transaction Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_transaction_id"
+        ],
+        "title": "ManualMatchRequest"
+      },
+      "MerchantConfigCreate": {
+        "properties": {
+          "merchant_display_name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 2,
+            "title": "Merchant Display Name"
+          },
+          "merchant_upi_id": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 4,
+            "title": "Merchant Upi Id"
+          },
+          "merchant_qr_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchant Qr Url"
+          },
+          "payment_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Instructions"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "DEVELOPMENT",
+              "PRODUCTION"
+            ],
+            "title": "Environment",
+            "default": "DEVELOPMENT"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_display_name",
+          "merchant_upi_id"
+        ],
+        "title": "MerchantConfigCreate"
+      },
+      "MerchantConfigResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "merchant_display_name": {
+            "type": "string",
+            "title": "Merchant Display Name"
+          },
+          "merchant_upi_id": {
+            "type": "string",
+            "title": "Merchant Upi Id"
+          },
+          "merchant_qr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchant Qr Url"
+          },
+          "payment_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Instructions"
+          },
+          "environment": {
+            "type": "string",
+            "title": "Environment"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "merchant_display_name",
+          "merchant_upi_id",
+          "environment",
+          "is_active",
+          "created_at"
+        ],
+        "title": "MerchantConfigResponse"
+      },
+      "MerchantTransactionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "import_batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Import Batch Id"
+          },
+          "transaction_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Transaction Date"
+          },
+          "transaction_timestamp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Timestamp"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "title": "Amount Paise"
+          },
+          "utr_raw": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utr Raw"
+          },
+          "normalized_utr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalized Utr"
+          },
+          "bank_txn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Txn Id"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "payer_info": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payer Info"
+          },
+          "reconciliation_status": {
+            "type": "string",
+            "title": "Reconciliation Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "import_batch_id",
+          "transaction_date",
+          "direction",
+          "amount_paise",
+          "reconciliation_status"
+        ],
+        "title": "MerchantTransactionResponse"
       },
       "MessageResponse": {
         "properties": {
@@ -4767,6 +6278,235 @@
         ],
         "title": "PaginatedResponse[UserResponse]"
       },
+      "PaidBookingCreateRequest": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookingLineItemInput"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Items"
+          },
+          "attendees": {
+            "items": {
+              "$ref": "#/components/schemas/AttendeeInput"
+            },
+            "type": "array",
+            "title": "Attendees",
+            "default": []
+          },
+          "is_team_booking": {
+            "type": "boolean",
+            "title": "Is Team Booking",
+            "default": false
+          },
+          "team_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Name"
+          },
+          "form_responses": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Responses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "items"
+        ],
+        "title": "PaidBookingCreateRequest"
+      },
+      "PaymentAttemptResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Booking Id"
+          },
+          "attempt_reference": {
+            "type": "string",
+            "title": "Attempt Reference"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "expected_amount_paise": {
+            "type": "integer",
+            "title": "Expected Amount Paise"
+          },
+          "upi_intent_uri": {
+            "type": "string",
+            "title": "Upi Intent Uri"
+          },
+          "merchant_display_name": {
+            "type": "string",
+            "title": "Merchant Display Name"
+          },
+          "merchant_upi_id": {
+            "type": "string",
+            "title": "Merchant Upi Id"
+          },
+          "merchant_qr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchant Qr Url"
+          },
+          "payment_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Instructions"
+          },
+          "callback_received": {
+            "type": "boolean",
+            "title": "Callback Received"
+          },
+          "callback_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callback Status"
+          },
+          "returned_utr_normalized": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned Utr Normalized"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "booking_id",
+          "attempt_reference",
+          "status",
+          "expected_amount_paise",
+          "upi_intent_uri",
+          "merchant_display_name",
+          "merchant_upi_id",
+          "callback_received",
+          "created_at"
+        ],
+        "title": "PaymentAttemptResponse"
+      },
+      "ReconciliationCandidateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "payment_attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Payment Attempt Id"
+          },
+          "merchant_transaction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merchant Transaction Id"
+          },
+          "match_tier": {
+            "type": "string",
+            "title": "Match Tier"
+          },
+          "confidence_score": {
+            "type": "integer",
+            "title": "Confidence Score"
+          },
+          "match_reasons_json": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Match Reasons Json"
+          },
+          "resolution_status": {
+            "type": "string",
+            "title": "Resolution Status"
+          },
+          "merchant_transaction": {
+            "$ref": "#/components/schemas/MerchantTransactionResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "payment_attempt_id",
+          "merchant_transaction_id",
+          "match_tier",
+          "confidence_score",
+          "match_reasons_json",
+          "resolution_status",
+          "merchant_transaction"
+        ],
+        "title": "ReconciliationCandidateResponse"
+      },
       "RefreshRequest": {
         "properties": {
           "refresh_token": {
@@ -4792,6 +6532,76 @@
           "refresh_token"
         ],
         "title": "RefreshRequest"
+      },
+      "RefundCreateRequest": {
+        "properties": {
+          "booking_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Booking Id"
+          },
+          "refund_amount_paise": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Refund Amount Paise"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "booking_id",
+          "refund_amount_paise",
+          "reason"
+        ],
+        "title": "RefundCreateRequest"
+      },
+      "RefundProcessRequest": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "PROCESSING",
+              "COMPLETED",
+              "REJECTED"
+            ],
+            "title": "Status"
+          },
+          "refund_utr": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Utr"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "RefundProcessRequest"
       },
       "RegisterRequest": {
         "properties": {
@@ -5552,6 +7362,99 @@
         },
         "type": "object",
         "title": "UpdateProfileRequest"
+      },
+      "UpiCallbackRequest": {
+        "properties": {
+          "attempt_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Reference"
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "txn_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Txn Ref"
+          },
+          "txn_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Txn Id"
+          },
+          "response_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Code"
+          },
+          "raw_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Query"
+          },
+          "submitted_without_callback": {
+            "type": "boolean",
+            "title": "Submitted Without Callback",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "UpiCallbackRequest"
       },
       "UserProfileSchema": {
         "properties": {
