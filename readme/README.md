@@ -7,7 +7,7 @@ Each development phase has its own dedicated README file inside `readme/` docume
 | **Phase 0 — Architecture & Planning** | [phase-0-architecture-and-planning.md](phase-0-architecture-and-planning.md) | Completed |
 | **Phase 1 — Foundation** | [phase-1-foundation.md](phase-1-foundation.md) | Completed |
 | **Phase 2 — Event Ecosystem** | [phase-2-event-ecosystem.md](phase-2-event-ecosystem.md) | Completed |
-| **Phase 3 — Free Ticketing** | `phase-3-free-ticketing.md` | Pending |
+| **Phase 3 — Free Ticketing** | [phase-3-free-ticketing.md](phase-3-free-ticketing.md) | Completed |
 | **Phase 4 — Centralized UPI & CSV Reconciliation** | `phase-4-upi-and-csv-reconciliation.md` | Pending |
 | **Phase 5 — Event Operations & QR Check-in** | `phase-5-event-operations.md` | Pending |
 | **Phase 6 — Instincts & Festival Management** | `phase-6-instincts-and-festivals.md` | Pending |

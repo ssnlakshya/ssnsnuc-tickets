@@ -4,7 +4,7 @@
 - **Phase 0 (Architecture, Schema & Planning):** Completed
 - **Phase 1 (Foundation — Monorepo, Docker, FastAPI, Auth, RBAC, Web & Mobile Shells):** Completed
 - **Phase 2 (Event Ecosystem):** Completed
-- **Phase 3 (Free Ticketing):** Pending
+- **Phase 3 (Free Ticketing):** Completed
 - **Phase 4 (Centralized UPI Payment & CSV Reconciliation):** Pending
 - **Phase 5 (Event Operations & QR Check-in):** Pending
 - **Phase 6 (Instincts & Festival Management):** Pending
@@ -30,4 +30,13 @@
   - `services/api/.venv/Scripts/pytest.exe -v`: **4 passed** (`test_phase1_auth_rbac.py` + `test_phase2_events.py`).
   - `npm run typecheck`: **6/6 workspaces passed**.
   - `npm run build:web`: **Student Web & Admin Web Next.js production builds succeeded**.
-- **Known Limitations**: Booking & ticketing routes (`/events/[slug]/book`, `/tickets`) will be implemented in Phase 3 & Phase 4; Docker Desktop was offline during local test runs (Pytest ran against SQLite test engine).
+- **Known Limitations**: Docker Compose infrastructure running on Postgres port `5433`; Phase 3+ UIs integrated incrementally.
+
+## Phase 3 — Free Ticketing
+- **Implemented**:
+  - Models & migration `06a9b866b23e_phase_3_ticketing.py`: `bookings`, `booking_items`, `booking_attendees`, `tickets`, `ticket_check_ins`, `waitlist_entries`.
+  - Services & Routes: `booking_service.py` (row-locked + atomic conditional inventory updates, idempotency, eligibility, form validation, team checks, cancellation release, waitlist), `ticket_service.py` (opaque SHA-256 + sealed QR tokens, ReportLab PDF rendering), `bookings.py`, `passes.py`.
+  - Student Web: `src/app/events/[slug]/book/page.tsx` and `src/app/tickets/page.tsx` (QR passes + PDF download + Booking History + cancellation).
+  - Phase README: `readme/phase-3-free-ticketing.md`.
+- **Tests Executed**:
+  - `services/api/.venv/Scripts/pytest.exe -v`: **6 passed** (including concurrency overselling test).

@@ -34,6 +34,7 @@ def get_engine():
         kwargs: dict[str, Any] = {"echo": False, "pool_pre_ping": True}
         if settings.DATABASE_URL.startswith("sqlite"):
             kwargs.pop("pool_pre_ping", None)
+            kwargs["connect_args"] = {"timeout": 30}
         else:
             kwargs["pool_size"] = 10
             kwargs["max_overflow"] = 20

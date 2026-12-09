@@ -1960,6 +1960,376 @@
         }
       }
     },
+    "/api/v1/bookings/free": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Create Free Booking",
+        "operationId": "create_free_booking_api_v1_bookings_free_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreeBookingCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/my": {
+      "get": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "List My Bookings",
+        "operationId": "list_my_bookings_api_v1_bookings_my_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BookingSummaryResponse"
+                  },
+                  "type": "array",
+                  "title": "Response List My Bookings Api V1 Bookings My Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bookings/{booking_id}": {
+      "get": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Get Booking",
+        "operationId": "get_booking_api_v1_bookings__booking_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Booking Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{booking_id}/cancel": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Cancel Booking",
+        "operationId": "cancel_booking_api_v1_bookings__booking_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Booking Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelBookingRequest",
+                "default": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/waitlist": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Join Waitlist",
+        "operationId": "join_waitlist_api_v1_bookings_waitlist_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitlistJoinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/passes/my": {
+      "get": {
+        "tags": [
+          "Digital QR Passes"
+        ],
+        "summary": "List My Passes",
+        "operationId": "list_my_passes_api_v1_passes_my_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TicketPassResponse"
+                  },
+                  "type": "array",
+                  "title": "Response List My Passes Api V1 Passes My Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/passes/{ticket_id}": {
+      "get": {
+        "tags": [
+          "Digital QR Passes"
+        ],
+        "summary": "Get Pass",
+        "operationId": "get_pass_api_v1_passes__ticket_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Ticket Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketPassResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/passes/{ticket_id}/pdf": {
+      "get": {
+        "tags": [
+          "Digital QR Passes"
+        ],
+        "summary": "Download Pass Pdf",
+        "operationId": "download_pass_pdf_api_v1_passes__ticket_id__pdf_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Ticket Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/uploads/image": {
       "post": {
         "tags": [
@@ -2062,6 +2432,74 @@
         ],
         "title": "AssignRoleRequest"
       },
+      "AttendeeInput": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 2,
+            "title": "Full Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "institution": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Institution"
+          },
+          "roll_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roll Number"
+          },
+          "is_team_leader": {
+            "type": "boolean",
+            "title": "Is Team Leader",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "full_name"
+        ],
+        "title": "AttendeeInput"
+      },
       "Body_upload_image_api_v1_uploads_image_post": {
         "properties": {
           "file": {
@@ -2080,6 +2518,221 @@
           "file"
         ],
         "title": "Body_upload_image_api_v1_uploads_image_post"
+      },
+      "BookingItemSummary": {
+        "properties": {
+          "ticket_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ticket Type Id"
+          },
+          "ticket_type_name": {
+            "type": "string",
+            "title": "Ticket Type Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "unit_price_paise": {
+            "type": "integer",
+            "title": "Unit Price Paise"
+          },
+          "subtotal_paise": {
+            "type": "integer",
+            "title": "Subtotal Paise"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket_type_id",
+          "ticket_type_name",
+          "quantity",
+          "unit_price_paise",
+          "subtotal_paise"
+        ],
+        "title": "BookingItemSummary"
+      },
+      "BookingLineItemInput": {
+        "properties": {
+          "ticket_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ticket Type Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket_type_id",
+          "quantity"
+        ],
+        "title": "BookingLineItemInput"
+      },
+      "BookingSummaryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "booking_reference": {
+            "type": "string",
+            "title": "Booking Reference"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "event_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Title"
+          },
+          "festival_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Festival Id"
+          },
+          "festival_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Festival Name"
+          },
+          "booking_type": {
+            "type": "string",
+            "title": "Booking Type"
+          },
+          "total_amount_paise": {
+            "type": "integer",
+            "title": "Total Amount Paise"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reservation_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservation Expires At"
+          },
+          "is_team_booking": {
+            "type": "boolean",
+            "title": "Is Team Booking"
+          },
+          "team_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookingItemSummary"
+            },
+            "type": "array",
+            "title": "Items",
+            "default": []
+          },
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/TicketPassResponse"
+            },
+            "type": "array",
+            "title": "Tickets",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "booking_reference",
+          "booking_type",
+          "total_amount_paise",
+          "status",
+          "is_team_booking",
+          "created_at"
+        ],
+        "title": "BookingSummaryResponse"
+      },
+      "CancelBookingRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "CancelBookingRequest"
       },
       "EventApprovalDecision": {
         "properties": {
@@ -3541,6 +4194,65 @@
         ],
         "title": "ForgotPasswordRequest"
       },
+      "FreeBookingCreateRequest": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookingLineItemInput"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Items"
+          },
+          "attendees": {
+            "items": {
+              "$ref": "#/components/schemas/AttendeeInput"
+            },
+            "type": "array",
+            "title": "Attendees",
+            "default": []
+          },
+          "is_team_booking": {
+            "type": "boolean",
+            "title": "Is Team Booking",
+            "default": false
+          },
+          "team_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Name"
+          },
+          "form_responses": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Responses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "items"
+        ],
+        "title": "FreeBookingCreateRequest"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -4360,6 +5072,153 @@
         ],
         "title": "SuspendUserRequest"
       },
+      "TicketPassResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "ticket_reference": {
+            "type": "string",
+            "title": "Ticket Reference"
+          },
+          "qr_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Token"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attendee_name": {
+            "type": "string",
+            "title": "Attendee Name"
+          },
+          "attendee_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendee Email"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "event_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Title"
+          },
+          "festival_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Festival Id"
+          },
+          "festival_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Festival Name"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "venue_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue Name"
+          },
+          "event_start_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Start At"
+          },
+          "ticket_type_name": {
+            "type": "string",
+            "title": "Ticket Type Name"
+          },
+          "booking_reference": {
+            "type": "string",
+            "title": "Booking Reference"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Issued At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ticket_reference",
+          "status",
+          "attendee_name",
+          "ticket_type_name",
+          "booking_reference",
+          "issued_at"
+        ],
+        "title": "TicketPassResponse"
+      },
       "TicketTypeCreate": {
         "properties": {
           "name": {
@@ -4898,6 +5757,26 @@
           "otp"
         ],
         "title": "VerifyEmailRequest"
+      },
+      "WaitlistJoinRequest": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "ticket_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ticket Type Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "ticket_type_id"
+        ],
+        "title": "WaitlistJoinRequest"
       }
     },
     "securitySchemes": {

@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import secrets
@@ -12,6 +13,45 @@ from argon2.exceptions import VerifyMismatchError
 from app.core.config import get_settings
 
 _password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4)
+
+
+def _derive_qr_seal_keys() -> tuple[bytes, bytes]:
+    secret = get_settings().JWT_SECRET_KEY.encode("utf-8")
+    enc_key = hashlib.sha256(b"ssnsnuc-qr-enc:" + secret).digest()
+    mac_key = hashlib.sha256(b"ssnsnuc-qr-mac:" + secret).digest()
+    return enc_key, mac_key
+
+
+def seal_qr_token(token: str) -> str:
+    """Authenticate and encrypt an opaque QR token for owner retrieval (DB stores hash separately)."""
+    enc_key, mac_key = _derive_qr_seal_keys()
+    nonce = secrets.token_bytes(16)
+    pt = token.encode("utf-8")
+    keystream = b""
+    counter = 0
+    while len(keystream) < len(pt):
+        keystream += hashlib.sha256(enc_key + nonce + counter.to_bytes(4, "big")).digest()
+        counter += 1
+    ct = bytes(a ^ b for a, b in zip(pt, keystream))
+    tag = hmac.new(mac_key, nonce + ct, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(nonce + tag + ct).decode("ascii")
+
+
+def unseal_qr_token(sealed: str) -> str:
+    """Decrypt and verify a sealed opaque QR token."""
+    enc_key, mac_key = _derive_qr_seal_keys()
+    raw = base64.urlsafe_b64decode(sealed.encode("ascii"))
+    nonce, tag, ct = raw[:16], raw[16:48], raw[48:]
+    expected_tag = hmac.new(mac_key, nonce + ct, hashlib.sha256).digest()
+    if not hmac.compare_digest(tag, expected_tag):
+        raise ValueError("Invalid sealed QR token integrity tag.")
+    keystream = b""
+    counter = 0
+    while len(keystream) < len(ct):
+        keystream += hashlib.sha256(enc_key + nonce + counter.to_bytes(4, "big")).digest()
+        counter += 1
+    pt = bytes(a ^ b for a, b in zip(ct, keystream))
+    return pt.decode("utf-8")
 
 
 def hash_password(password: str) -> str:

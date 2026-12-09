@@ -28,6 +28,14 @@ from app.models.identity import (
 )
 from app.models.operations import AuditLog, FeatureFlag, FileUpload, SystemPolicy
 from app.models.organization import Organization, OrganizationMember, OrganizationSetting
+from app.models.ticketing import (
+    Booking,
+    BookingAttendee,
+    BookingItem,
+    Ticket,
+    TicketCheckIn,
+    WaitlistEntry,
+)
 
 __all__ = [
     "User",
@@ -63,4 +71,10 @@ __all__ = [
     "TicketType",
     "TicketInventory",
     "TicketEntitlement",
+    "Booking",
+    "BookingItem",
+    "BookingAttendee",
+    "Ticket",
+    "TicketCheckIn",
+    "WaitlistEntry",
 ]
