@@ -8,11 +8,15 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "concurrently -n student,admin -c cyan,magenta \"npm run dev:student\" \"npm run dev:admin\"",
     "dev:student": "npm --workspace=apps/student-web run dev",
     "dev:admin": "npm --workspace=apps/admin-web run dev",
     "build:web": "npm --workspace=apps/student-web run build && npm --workspace=apps/admin-web run build",
     "typecheck": "npm --workspaces --if-present run typecheck",
     "lint": "npm --workspaces --if-present run lint",
     "openapi:export": "python services/api/app/scripts/export_openapi.py"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
   }
 }
