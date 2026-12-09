@@ -9,9 +9,8 @@
 | Component | Path | Stack |
 | --- | --- | --- |
 | **Backend API & Workers** | [`services/api`](services/api) | FastAPI, SQLAlchemy 2.0, PostgreSQL 16, Alembic, Redis, Celery, Pandas, Pytest |
-| **Student Web App** | [`apps/student-web`](apps/student-web) | Next.js App Router, TypeScript, Tailwind CSS, TanStack Query, Zod |
-| **Admin & Finance Portal** | [`apps/admin-web`](apps/admin-web) | Next.js App Router, TypeScript, Tailwind CSS, TanStack Table, Recharts |
-| **Student & Volunteer Mobile** | [`apps/mobile`](apps/mobile) | React Native, Expo Router, TypeScript (strict), SecureStore, Expo Camera |
+| **Student Web App** | [`apps/student-web`](apps/student-web) | Next.js App Router, TypeScript, Tailwind CSS, TanStack Query, Zod (responsive across phone, tablet, laptop, desktop) |
+| **Admin & Finance Portal** | [`apps/admin-web`](apps/admin-web) | Next.js App Router, TypeScript, Tailwind CSS, TanStack Table, Recharts (responsive across phone, tablet, laptop, desktop) |
 | **Shared Packages** | [`packages/`](packages) | `design-tokens`, `shared-types`, `api-client` |
 
 ---

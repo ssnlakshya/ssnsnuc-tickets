@@ -22,9 +22,9 @@
 ## Phase 2 — Event Ecosystem
 - **Implemented**:
   - Organizations & club isolation (`organizations.py`, `organization_service.py`), Festivals & Days (`festival.py`), Events & Ticket Inventory invariants (`event.py`, `event_service.py`, `events.py`), magic-byte image uploads (`uploads.py`), enriched `seed_dev.py`.
-  - Student Web: `EventCard`, Explore feed, debounced Search & multi-facet Filters, Event Detail with sticky ticket tier card, Saved Events, and Club Public page.
-  - Admin Web: Organizations management (`apps/admin-web/src/app/organizations/page.tsx`) and Events Builder + Approval Queue (`apps/admin-web/src/app/events/page.tsx`).
-  - Mobile: Explore, Search, Saved, and Event Detail screens (`apps/mobile/app/`).
+  - Student Web: `EventCard`, Explore feed with mobile carousels & desktop grids, debounced Search & multi-facet Filters, Event Detail with sticky ticket tier card & mobile CTA bar, Saved Events, and Club Public page.
+  - Admin Web: Responsive `AdminShell` drawer/sidebar, Organizations management (`apps/admin-web/src/app/organizations/page.tsx`), and Events Builder + Approval Queue (`apps/admin-web/src/app/events/page.tsx`) with mobile card view and desktop table.
+  - Removed standalone `apps/mobile` Expo workspace per user request; both Next.js web apps provide responsive smartphone, tablet, laptop, and desktop experiences.
   - Phase README: `readme/phase-2-event-ecosystem.md`.
 - **Tests Executed**:
   - `services/api/.venv/Scripts/pytest.exe -v`: **4 passed** (`test_phase1_auth_rbac.py` + `test_phase2_events.py`).

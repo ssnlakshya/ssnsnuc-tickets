@@ -30,8 +30,8 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001"
 
-    DATABASE_URL: str = "postgresql+asyncpg://ssnsnuc:ssnsnuc_dev_password@localhost:5432/ssnsnuc_tickets"
-    DATABASE_URL_SYNC: str = "postgresql+psycopg://ssnsnuc:ssnsnuc_dev_password@localhost:5432/ssnsnuc_tickets"
+    DATABASE_URL: str = "postgresql+asyncpg://ssnsnuc:ssnsnuc_dev_password@localhost:5433/ssnsnuc_tickets"
+    DATABASE_URL_SYNC: str = "postgresql+psycopg://ssnsnuc:ssnsnuc_dev_password@localhost:5433/ssnsnuc_tickets"
 
     REDIS_URL: str = "redis://localhost:6379/0"
     CELERY_BROKER_URL: str = "redis://localhost:6379/1"

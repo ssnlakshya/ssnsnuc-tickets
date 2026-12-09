@@ -43,8 +43,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-6">
-        <div className="max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
+      <div className="flex min-h-screen items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
           <Shield className="mx-auto h-10 w-10 text-indigo-500" />
           <h1 className="mt-4 text-xl font-bold">SSN Lakshya Admin Portal</h1>
           <p className="mt-2 text-sm text-[var(--text-secondary)]">
@@ -63,7 +63,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-[var(--bg)]">
-      {/* Desktop Sidebar */}
+      {/* Desktop & Large Laptop Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] lg:flex">
         <div className="border-b border-[var(--border)] p-5">
           <div className="text-sm font-black tracking-tight text-indigo-400">SSN LAKSHYA</div>
@@ -106,28 +106,62 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content */}
-      <div className="flex flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 lg:hidden">
-          <span className="font-bold">SSN Lakshya Admin</span>
-          <button type="button" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Toggle menu">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)]/95 px-4 backdrop-blur-md lg:hidden">
+          <div className="min-w-0">
+            <div className="text-[10px] font-black tracking-wider text-indigo-400">SSN LAKSHYA</div>
+            <div className="truncate text-sm font-bold">Admin &amp; Finance</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(!mobileOpen)}
+            aria-label="Toggle menu"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)]"
+          >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </header>
+
         {mobileOpen && (
-          <nav className="space-y-1 border-b border-[var(--border)] bg-[var(--surface)] p-3 lg:hidden">
-            {visibleLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-[var(--surface-elevated)]"
+          <nav className="space-y-1 border-b border-[var(--border)] bg-[var(--surface)] p-4 lg:hidden">
+            {visibleLinks.map((item) => {
+              const Icon = item.icon;
+              const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                    active ? "bg-indigo-600 text-white" : "hover:bg-[var(--surface-elevated)]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
+            <div className="mt-3 border-t border-[var(--border)] pt-3">
+              <div className="truncate text-xs font-semibold">{user.profile?.full_name || user.email}</div>
+              <div className="truncate text-[11px] text-[var(--text-secondary)]">
+                {user.roles.map((r) => r.role_name).join(", ")}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  void logout();
+                }}
+                className="mt-2.5 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-red-500/30 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10"
               >
-                {item.label}
-              </Link>
-            ))}
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </button>
+            </div>
           </nav>
         )}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

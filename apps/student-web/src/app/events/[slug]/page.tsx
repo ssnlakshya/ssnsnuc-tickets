@@ -70,21 +70,21 @@ export default function EventDetailPage() {
   };
 
   return (
-    <div className="space-y-10 pb-20 lg:pb-0">
-      {/* Banner */}
+    <div className="space-y-8 pb-24 sm:space-y-10 lg:pb-0">
+      {/* Banner — tall enough on mobile phones so title & actions never clip */}
       <div className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)]">
-        <div className="aspect-[21/9] w-full overflow-hidden bg-zinc-900">
+        <div className="relative min-h-[260px] w-full overflow-hidden bg-zinc-900 sm:min-h-[340px] lg:aspect-[21/9]">
           {event.banner_url || event.poster_url ? (
             <img
               src={event.banner_url || event.poster_url || ""}
               alt={event.title}
-              className="h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-cover"
             />
           ) : null}
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-black/15" />
         </div>
-        <div className="absolute bottom-0 left-0 right-0 flex flex-col justify-between gap-4 p-6 text-white sm:flex-row sm:items-end sm:p-8">
-          <div>
+        <div className="absolute bottom-0 left-0 right-0 flex flex-col justify-between gap-4 p-5 text-white sm:flex-row sm:items-end sm:p-8">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {event.category_name && (
                 <span className="rounded-full bg-indigo-600 px-3 py-1 text-xs font-bold">{event.category_name}</span>
@@ -96,15 +96,15 @@ export default function EventDetailPage() {
                 {event.organization_name}
               </Link>
             </div>
-            <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-4xl">{event.title}</h1>
+            <h1 className="mt-2.5 text-xl font-black leading-tight tracking-tight sm:mt-3 sm:text-4xl">{event.title}</h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => (user ? saveMutation.mutate() : router.push("/login"))}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold backdrop-blur-md ${
-                event.is_saved ? "border-amber-400 bg-amber-500/20 text-amber-300" : "border-white/25 bg-black/40 text-white"
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold backdrop-blur-md ${
+                event.is_saved ? "border-amber-400 bg-amber-500/20 text-amber-300" : "border-white/25 bg-black/45 text-white"
               }`}
             >
               <Bookmark className="h-4 w-4" />
@@ -113,7 +113,7 @@ export default function EventDetailPage() {
             <button
               type="button"
               onClick={() => void handleShare()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/40 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/25 bg-black/45 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md"
             >
               <Share2 className="h-4 w-4" />
               {copied ? "Link Copied" : "Share"}
@@ -127,7 +127,7 @@ export default function EventDetailPage() {
         <div className="space-y-8 lg:col-span-8">
           <div className="grid gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:grid-cols-3">
             <div className="flex items-start gap-3">
-              <Calendar className="mt-0.5 h-5 w-5 text-indigo-400" />
+              <Calendar className="mt-0.5 h-5 w-5 shrink-0 text-indigo-400" />
               <div>
                 <div className="text-xs font-semibold text-[var(--text-secondary)]">Date &amp; Time</div>
                 <div className="mt-0.5 text-sm font-bold">
@@ -140,14 +140,14 @@ export default function EventDetailPage() {
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <MapPin className="mt-0.5 h-5 w-5 text-amber-400" />
+              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
               <div>
                 <div className="text-xs font-semibold text-[var(--text-secondary)]">Venue</div>
                 <div className="mt-0.5 text-sm font-bold">{event.venue_name || "Campus Venue TBA"}</div>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Users className="mt-0.5 h-5 w-5 text-emerald-400" />
+              <Users className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
               <div>
                 <div className="text-xs font-semibold text-[var(--text-secondary)]">Eligibility</div>
                 <div className="mt-0.5 text-sm font-bold">{event.eligibility_policy.replace("_", " ")}</div>
@@ -206,18 +206,18 @@ export default function EventDetailPage() {
           )}
         </div>
 
-        {/* Desktop Sticky Ticket Card */}
+        {/* Desktop & Tablet Ticket Card (visible on mobile too above sticky bar if desired, sticky on lg+) */}
         <aside className="lg:col-span-4">
-          <div className="sticky top-24 space-y-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl">
+          <div className="space-y-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xl sm:p-6 lg:sticky lg:top-24">
             <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">Passes &amp; Categories</div>
             <div className="space-y-2.5">
               {event.ticket_types.map((tt) => (
-                <div key={tt.id} className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
-                  <div>
-                    <div className="text-sm font-bold">{tt.name}</div>
+                <div key={tt.id} className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold">{tt.name}</div>
                     <div className="text-xs text-[var(--text-secondary)]">{tt.available_count} left</div>
                   </div>
-                  <div className="text-sm font-extrabold">{formatPaiseToInr(tt.price_paise)}</div>
+                  <div className="shrink-0 text-sm font-extrabold">{formatPaiseToInr(tt.price_paise)}</div>
                 </div>
               ))}
             </div>
@@ -225,7 +225,7 @@ export default function EventDetailPage() {
               type="button"
               disabled={!canBook}
               onClick={() => router.push(`/events/${event.slug}/book`)}
-              className="w-full rounded-full bg-indigo-600 py-3.5 text-sm font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-zinc-700"
+              className="hidden w-full rounded-full bg-indigo-600 py-3.5 text-sm font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-zinc-700 lg:block"
             >
               {ctaLabel[event.cta_state] || event.cta_state}
             </button>
@@ -236,8 +236,8 @@ export default function EventDetailPage() {
         </aside>
       </div>
 
-      {/* Mobile Sticky Bottom CTA */}
-      <div className="fixed bottom-16 left-0 right-0 z-30 flex items-center justify-between border-t border-[var(--border)] bg-[var(--surface)]/95 px-4 py-3 backdrop-blur-xl lg:hidden">
+      {/* Mobile & Tablet Sticky Bottom CTA (clears 5-tab bar on <md and sits at bottom on md..lg) */}
+      <div className="fixed bottom-[60px] left-0 right-0 z-30 flex items-center justify-between border-t border-[var(--border)] bg-[var(--surface)]/95 px-4 py-3 backdrop-blur-xl md:bottom-0 lg:hidden">
         <div>
           <div className="text-xs text-[var(--text-secondary)]">Starting from</div>
           <div className="text-base font-black">{event.is_free ? "FREE" : formatPaiseToInr(event.min_price_paise)}</div>
@@ -246,7 +246,7 @@ export default function EventDetailPage() {
           type="button"
           disabled={!canBook}
           onClick={() => router.push(`/events/${event.slug}/book`)}
-          className="rounded-full bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white disabled:bg-zinc-700"
+          className="min-h-[44px] rounded-full bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white disabled:bg-zinc-700"
         >
           {ctaLabel[event.cta_state] || event.cta_state}
         </button>

@@ -14,17 +14,20 @@ function EventSection({ title, events, href }: { title: string; events: EventSum
   if (!events.length) return null;
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">{title}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-extrabold tracking-tight sm:text-2xl">{title}</h2>
         {href && (
-          <Link href={href} className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-400 hover:underline">
+          <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-indigo-400 hover:underline">
             See all <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         )}
       </div>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Horizontal snap carousel on mobile phones; responsive grid on tablet/laptop/desktop */}
+      <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
         {events.slice(0, 4).map((ev) => (
-          <EventCard key={ev.id} event={ev} />
+          <div key={ev.id} className="w-[78vw] max-w-[300px] shrink-0 snap-start sm:w-auto sm:max-w-none">
+            <EventCard event={ev} />
+          </div>
         ))}
       </div>
     </section>
@@ -49,33 +52,36 @@ export default function ExplorePage() {
   const instincts = data?.festivals?.[0];
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8 sm:space-y-10">
       {/* District-inspired Hero + Quick Search */}
-      <section className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-gradient-to-br from-indigo-950 via-[#12121a] to-amber-950/30 p-6 sm:p-10">
-        <div className="grid items-center gap-8 lg:grid-cols-12">
-          <div className="space-y-5 lg:col-span-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              SSN &amp; SNUC Campus Discovery · Managed by SSN Lakshya
+      <section className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-gradient-to-br from-indigo-950 via-[#12121a] to-amber-950/30 p-5 sm:p-8 lg:p-10">
+        <div className="grid items-center gap-6 lg:grid-cols-12 lg:gap-8">
+          <div className="space-y-4 sm:space-y-5 lg:col-span-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 text-[11px] font-semibold text-indigo-300 sm:text-xs">
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">SSN &amp; SNUC Campus Discovery · SSN Lakshya</span>
             </div>
-            <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
+            <h1 className="text-2xl font-black leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
               Your campus nights, hackathons &amp; fests in one pass.
             </h1>
             <p className="max-w-xl text-sm text-zinc-300 sm:text-base">
               Book free club registrations in one tap or pay for Instincts &amp; workshops via centralized SSN Lakshya UPI.
             </p>
 
-            <form onSubmit={handleQuickSearch} className="flex max-w-lg items-center gap-2 rounded-full border border-white/15 bg-black/45 p-1.5 backdrop-blur-md">
-              <Search className="ml-3 h-4 w-4 text-zinc-400" />
+            <form
+              onSubmit={handleQuickSearch}
+              className="flex max-w-lg items-center gap-2 rounded-full border border-white/15 bg-black/45 p-1.5 backdrop-blur-md"
+            >
+              <Search className="ml-3 h-4 w-4 shrink-0 text-zinc-400" />
               <input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search hackathons, concerts, clubs, workshops..."
-                className="w-full bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-zinc-400"
+                placeholder="Search hackathons, concerts, clubs..."
+                className="w-full bg-transparent px-2 py-2 text-base text-white outline-none placeholder:text-zinc-400 sm:text-sm"
               />
               <button
                 type="submit"
-                className="shrink-0 rounded-full bg-indigo-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-indigo-500"
+                className="shrink-0 rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-500 sm:px-5"
               >
                 Explore
               </button>
@@ -97,14 +103,14 @@ export default function ExplorePage() {
                 )}
               </div>
               <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-              <div className="absolute bottom-0 left-0 right-0 p-5 text-white">
+              <div className="absolute bottom-0 left-0 right-0 p-4 text-white sm:p-5">
                 <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-black uppercase text-black">
                   Featured Spotlight
                 </span>
-                <h2 className="mt-2 text-lg font-extrabold">{hero.title}</h2>
+                <h2 className="mt-2 line-clamp-1 text-base font-extrabold sm:text-lg">{hero.title}</h2>
                 <div className="mt-1 flex items-center justify-between text-xs text-zinc-300">
-                  <span>{hero.organization_name}</span>
-                  <span className="font-bold text-white">
+                  <span className="truncate">{hero.organization_name}</span>
+                  <span className="shrink-0 font-bold text-white">
                     {hero.is_free ? "Free Entry" : formatPaiseToInr(hero.min_price_paise)}
                   </span>
                 </div>
@@ -116,7 +122,7 @@ export default function ExplorePage() {
 
       {/* Category Chips */}
       {data?.categories && (
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
           <Link
             href="/search?is_free=true"
             className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-400 transition hover:bg-emerald-500/20"
@@ -151,7 +157,7 @@ export default function ExplorePage() {
 
       {/* Instincts Festival Spotlight */}
       {instincts && (
-        <section className="overflow-hidden rounded-3xl border border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-[var(--surface)] to-indigo-500/15 p-6 sm:p-8">
+        <section className="overflow-hidden rounded-3xl border border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-[var(--surface)] to-indigo-500/15 p-5 sm:p-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <div className="text-xs font-black uppercase tracking-widest text-amber-400">
@@ -162,7 +168,7 @@ export default function ExplorePage() {
             </div>
             <Link
               href={`/festivals/${instincts.slug}`}
-              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-amber-500 px-5 py-2.5 text-sm font-bold text-black transition hover:bg-amber-400"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-amber-500 px-5 py-3 text-sm font-bold text-black transition hover:bg-amber-400 sm:w-auto sm:py-2.5"
             >
               <Ticket className="h-4 w-4" />
               Explore Instincts Passes
@@ -184,7 +190,7 @@ export default function ExplorePage() {
 
           {/* Clubs & Organizations */}
           <section className="space-y-4">
-            <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">Clubs &amp; Chapters</h2>
+            <h2 className="text-lg font-extrabold tracking-tight sm:text-2xl">Clubs &amp; Chapters</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {data.clubs.map((club) => (
                 <Link
@@ -192,11 +198,11 @@ export default function ExplorePage() {
                   href={`/clubs/${club.slug}`}
                   className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 transition hover:border-indigo-500/50"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="rounded-md bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-400">
                       {club.institution}
                     </span>
-                    <span className="text-[10px] uppercase text-[var(--text-secondary)]">
+                    <span className="truncate text-[10px] uppercase text-[var(--text-secondary)]">
                       {club.org_type.replace("_", " ")}
                     </span>
                   </div>
