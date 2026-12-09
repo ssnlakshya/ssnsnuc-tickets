@@ -1,0 +1,17 @@
+{
+  "name": "ssnsnuc-tickets",
+  "version": "0.2.0",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=apps/web run dev",
+    "build:web": "npm --workspace=apps/web run build",
+    "start": "npm --workspace=apps/web run start",
+    "typecheck": "npm --workspaces --if-present run typecheck",
+    "lint": "npm --workspaces --if-present run lint",
+    "openapi:export": "python services/api/app/scripts/export_openapi.py"
+  }
+}
