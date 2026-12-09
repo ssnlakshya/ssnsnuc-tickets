@@ -2,7 +2,7 @@ from typing import Optional
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,16 +15,39 @@ from app.services.rbac_service import require_scoped_permission
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
+ACCESS_COOKIE_NAME = "ssnsnuc_access_token"
+REFRESH_COOKIE_NAME = "ssnsnuc_refresh_token"
+CSRF_COOKIE_NAME = "ssnsnuc_csrf_token"
+_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
 
 async def get_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    if not credentials or credentials.scheme.lower() != "bearer":
-        raise UnauthorizedError("Missing Bearer token.")
+    raw_token: Optional[str] = None
+    via_cookie = False
+
+    if credentials and credentials.scheme.lower() == "bearer":
+        raw_token = credentials.credentials
+    else:
+        cookie_tok = request.cookies.get(ACCESS_COOKIE_NAME)
+        if cookie_tok:
+            raw_token = cookie_tok
+            via_cookie = True
+
+    if not raw_token:
+        raise UnauthorizedError("Authentication required.")
+
+    if via_cookie and request.method.upper() in _UNSAFE_METHODS:
+        csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME)
+        csrf_header = request.headers.get("X-CSRF-Token")
+        if not csrf_cookie or not csrf_header or csrf_cookie != csrf_header:
+            raise ForbiddenError("CSRF token missing or invalid.", code="CSRF_VALIDATION_FAILED")
 
     try:
-        payload = decode_access_token(credentials.credentials)
+        payload = decode_access_token(raw_token)
     except jwt.PyJWTError:
         raise UnauthorizedError("Invalid or expired access token.", code="INVALID_ACCESS_TOKEN")
 
@@ -45,12 +68,16 @@ async def get_current_user(
 
 
 async def get_optional_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> Optional[User]:
-    if not credentials:
+    if not credentials and not request.cookies.get(ACCESS_COOKIE_NAME):
         return None
-    return await get_current_user(credentials, db)
+    try:
+        return await get_current_user(request, credentials, db)
+    except (UnauthorizedError, ForbiddenError):
+        return None
 
 
 def require_permission(permission_code: str):

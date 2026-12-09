@@ -25,10 +25,28 @@ export interface RoleAssignmentSummary {
   is_active: boolean;
 }
 
+export interface UserMembershipSummary {
+  organization_id: string;
+  organization_name: string;
+  organization_slug: string;
+  role_title: string;
+}
+
+export interface WorkspaceAvailability {
+  student: boolean;
+  operations: boolean;
+  admin: boolean;
+  super_admin: boolean;
+  default_route: string;
+}
+
 export interface User {
   id: string;
   email: string;
+  username?: string | null;
   is_email_verified: boolean;
+  is_institutionally_verified?: boolean;
+  must_change_password?: boolean;
   is_active: boolean;
   is_suspended: boolean;
   last_login_at?: string | null;
@@ -36,6 +54,14 @@ export interface User {
   profile?: UserProfile | null;
   roles: RoleAssignmentSummary[];
   permissions: string[];
+  memberships?: UserMembershipSummary[];
+  workspaces?: WorkspaceAvailability;
+}
+
+export interface RegistrationAuthorizationResponse {
+  registration_token: string;
+  email: string;
+  expires_in_seconds: number;
 }
 
 export interface TokenPairResponse {

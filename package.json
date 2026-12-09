@@ -1,22 +1,17 @@
 {
   "name": "ssnsnuc-tickets",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "workspaces": [
-    "apps/student-web",
-    "apps/admin-web",
+    "apps/web",
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -n student,admin -c cyan,magenta \"npm run dev:student\" \"npm run dev:admin\"",
-    "dev:student": "npm --workspace=apps/student-web run dev",
-    "dev:admin": "npm --workspace=apps/admin-web run dev",
-    "build:web": "npm --workspace=apps/student-web run build && npm --workspace=apps/admin-web run build",
+    "dev": "npm --workspace=apps/web run dev",
+    "build:web": "npm --workspace=apps/web run build",
+    "start": "npm --workspace=apps/web run start",
     "typecheck": "npm --workspaces --if-present run typecheck",
     "lint": "npm --workspaces --if-present run lint",
     "openapi:export": "python services/api/app/scripts/export_openapi.py"
-  },
-  "devDependencies": {
-    "concurrently": "^9.1.2"
   }
 }

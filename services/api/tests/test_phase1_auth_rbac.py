@@ -1,7 +1,9 @@
 import re
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
+from app.models.identity import User
 from app.services.email_service import get_test_email_outbox
 
 
@@ -26,79 +28,101 @@ async def test_health_endpoints(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_student_registration_otp_login_refresh_and_logout(client: AsyncClient):
-    # 1. Domain mismatch for SSN
+async def test_student_registration_otp_login_refresh_and_logout(client: AsyncClient, db_session):
+    # 1. Disallowed domain rejected
     bad_domain = await client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "outsider@gmail.com",
-            "password": "Password@123",
-            "full_name": "Outsider User",
-            "institution": "SSN",
-        },
+        "/api/v1/auth/register/request-otp",
+        json={"email": "outsider@yahoo.com"},
     )
     assert bad_domain.status_code == 400
-    assert bad_domain.json()["error"]["code"] == "INSTITUTIONAL_DOMAIN_MISMATCH"
+    assert bad_domain.json()["error"]["code"] == "STUDENT_EMAIL_DOMAIN_NOT_ALLOWED"
 
-    # 2. Valid SSN student registration
-    reg = await client.post(
-        "/api/v1/auth/register",
+    # 2. Request Gmail OTP -> NO user created in DB yet
+    req_otp = await client.post(
+        "/api/v1/auth/register/request-otp",
+        json={"email": "newstudent@gmail.com"},
+    )
+    assert req_otp.status_code == 200
+    pre_user = (await db_session.execute(select(User).where(User.email == "newstudent@gmail.com"))).scalar_one_or_none()
+    assert pre_user is None
+
+    # 3. Verify OTP -> issues single-use registration_token, STILL no user created yet
+    otp = _extract_latest_otp("newstudent@gmail.com")
+    verify = await client.post(
+        "/api/v1/auth/register/verify-otp",
+        json={"email": "newstudent@gmail.com", "otp": otp},
+    )
+    assert verify.status_code == 200
+    reg_token = verify.json()["registration_token"]
+    assert reg_token
+
+    mid_user = (await db_session.execute(select(User).where(User.email == "newstudent@gmail.com"))).scalar_one_or_none()
+    assert mid_user is None
+
+    # 4. Complete registration -> creates STUDENT user, marks email verified (not institutionally verified for gmail.com)
+    complete = await client.post(
+        "/api/v1/auth/register/complete",
         json={
-            "email": "newstudent@ssn.edu.in",
-            "password": "Password@123",
+            "registration_token": reg_token,
             "full_name": "Kavya Ramesh",
+            "password": "Password@123",
+            "confirm_password": "Password@123",
             "institution": "SSN",
             "department": "IT",
             "year_of_study": "2",
         },
     )
-    assert reg.status_code == 201
+    assert complete.status_code == 201
+    comp_data = complete.json()
+    assert comp_data["user"]["is_email_verified"] is True
+    assert comp_data["user"]["is_institutionally_verified"] is False
+    assert [r["role_name"] for r in comp_data["user"]["roles"]] == ["STUDENT"]
 
-    # 3. Cannot login before verifying email
-    pre_verify_login = await client.post(
-        "/api/v1/auth/login",
-        json={"email": "newstudent@ssn.edu.in", "password": "Password@123"},
+    # 5. Registration authorization token cannot be reused
+    replay = await client.post(
+        "/api/v1/auth/register/complete",
+        json={
+            "registration_token": reg_token,
+            "full_name": "Duplicate User",
+            "password": "Password@123",
+            "confirm_password": "Password@123",
+            "institution": "SSN",
+        },
     )
-    assert pre_verify_login.status_code == 403
-    assert pre_verify_login.json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
+    assert replay.status_code == 400
+    assert replay.json()["error"]["code"] == "REGISTRATION_AUTHORIZATION_INVALID"
 
-    # 4. Verify with OTP
-    otp = _extract_latest_otp("newstudent@ssn.edu.in")
-    verify = await client.post(
-        "/api/v1/auth/verify-email",
-        json={"email": "newstudent@ssn.edu.in", "otp": otp},
-    )
-    assert verify.status_code == 200
-    assert verify.json()["is_email_verified"] is True
-    assert [r["role_name"] for r in verify.json()["roles"]] == ["STUDENT"]
-
-    # 5. Login succeeds and returns token pair
+    # 6. Login succeeds and returns token pair + sets HttpOnly/CSRF cookies
     login = await client.post(
         "/api/v1/auth/login",
-        json={"email": "newstudent@ssn.edu.in", "password": "Password@123"},
+        json={"identifier": "newstudent@gmail.com", "password": "Password@123"},
     )
     assert login.status_code == 200
     tokens = login.json()
     access1 = tokens["access_token"]
     refresh1 = tokens["refresh_token"]
+    assert "ssnsnuc_access_token" in login.cookies
+    assert "ssnsnuc_csrf_token" in login.cookies
 
-    # 6. Access /me
+    # 7. Access /me via Bearer and via cookie
     me = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {access1}"})
     assert me.status_code == 200
-    assert me.json()["email"] == "newstudent@ssn.edu.in"
+    assert me.json()["email"] == "newstudent@gmail.com"
+    assert me.json()["workspaces"]["student"] is True
+    assert me.json()["workspaces"]["admin"] is False
 
-    # 7. Refresh rotation works
+    # 8. Refresh rotation works
     refreshed = await client.post("/api/v1/auth/refresh", json={"refresh_token": refresh1})
     assert refreshed.status_code == 200
     refresh2 = refreshed.json()["refresh_token"]
     assert refresh2 != refresh1
 
-    # 8. Reusing rotated refresh1 triggers family revocation (401 TOKEN_REUSE_DETECTED)
+    # 9. Reusing rotated refresh1 triggers family revocation (401 TOKEN_REUSE_DETECTED)
     reuse = await client.post("/api/v1/auth/refresh", json={"refresh_token": refresh1})
     assert reuse.status_code == 401
     assert reuse.json()["error"]["code"] == "TOKEN_REUSE_DETECTED"
 
-    # 9. refresh2 in same family is now also revoked!
+    # 10. refresh2 in same family is now also revoked!
     after_reuse = await client.post("/api/v1/auth/refresh", json={"refresh_token": refresh2})
     assert after_reuse.status_code == 401
 

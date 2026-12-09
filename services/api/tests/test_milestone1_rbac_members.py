@@ -126,23 +126,32 @@ async def test_four_official_roles_multi_role_club_member_and_isolation(client: 
     passes = (await client.get("/api/v1/passes/my", headers={"Authorization": f"Bearer {student_token}"})).json()
     assert len(passes) == 1
 
-    # 6. Invite unregistered student -> register -> verify OTP -> accept single-use invite
+    # 6. Invite unregistered student -> register via Gmail OTP -> accept single-use invite
     inv_res = await client.post(
         f"/api/v1/organizations/{ssn_acm['id']}/members",
         headers={"Authorization": f"Bearer {club_a_token}"},
-        json={"email": "invitee@ssn.edu.in", "role_title": "Stage Member"},
+        json={"email": "invitee@gmail.com", "role_title": "Stage Member"},
     )
     assert inv_res.status_code == 200
     assert inv_res.json()["mode"] == "INVITED"
     invite_token = inv_res.json()["dev_invite_token"]
 
-    await client.post(
-        "/api/v1/auth/register",
-        json={"email": "invitee@ssn.edu.in", "password": "InvitePass@2026!", "full_name": "Invitee One", "institution": "SSN"},
+    await client.post("/api/v1/auth/register/request-otp", json={"email": "invitee@gmail.com"})
+    otp = _extract_latest_otp("invitee@gmail.com")
+    ver = await client.post("/api/v1/auth/register/verify-otp", json={"email": "invitee@gmail.com", "otp": otp})
+    reg_token = ver.json()["registration_token"]
+    comp = await client.post(
+        "/api/v1/auth/register/complete",
+        json={
+            "registration_token": reg_token,
+            "password": "InvitePass@2026!",
+            "confirm_password": "InvitePass@2026!",
+            "full_name": "Invitee One",
+            "institution": "SSN",
+        },
     )
-    otp = _extract_latest_otp("invitee@ssn.edu.in")
-    await client.post("/api/v1/auth/verify-email", json={"email": "invitee@ssn.edu.in", "otp": otp})
-    inv_user_token = await _login(client, "invitee@ssn.edu.in", "InvitePass@2026!")
+    assert comp.status_code == 201
+    inv_user_token = comp.json()["access_token"]
 
     acc = await client.post(
         "/api/v1/organizations/invitations/accept",

@@ -15,17 +15,17 @@ from app.services.email_templates import render_branded_email
 
 @pytest.mark.asyncio
 async def test_otp_cooldown_attempt_limit_replay_and_outbox_email(client: AsyncClient, db_session, monkeypatch):
-    # Register user
+    # Request registration OTP
     reg = await client.post(
-        "/api/v1/auth/register",
-        json={"email": "otpuser@ssn.edu.in", "password": "Password@123", "full_name": "OTP Tester", "institution": "SSN"},
+        "/api/v1/auth/register/request-otp",
+        json={"email": "otpuser@gmail.com"},
     )
-    assert reg.status_code == 201
+    assert reg.status_code == 200
 
     # Resend immediately -> 429 cooldown
     cool = await client.post(
-        "/api/v1/auth/resend-otp",
-        json={"email": "otpuser@ssn.edu.in", "purpose": "VERIFY_EMAIL"},
+        "/api/v1/auth/register/resend-otp",
+        json={"email": "otpuser@gmail.com"},
     )
     assert cool.status_code == 429
     assert cool.json()["error"]["code"] == "OTP_RESEND_COOLDOWN"
@@ -33,7 +33,7 @@ async def test_otp_cooldown_attempt_limit_replay_and_outbox_email(client: AsyncC
     # Extract OTP & test wrong attempts lockout after 5 attempts
     otp = None
     for msg in reversed(get_test_email_outbox()):
-        if msg["to"] == "otpuser@ssn.edu.in":
+        if msg["to"] == "otpuser@gmail.com":
             m = re.search(r"\b(\d{6})\b", msg["body_text"])
             if m:
                 otp = m.group(1)
@@ -42,11 +42,11 @@ async def test_otp_cooldown_attempt_limit_replay_and_outbox_email(client: AsyncC
 
     wrong = "000000" if otp != "000000" else "999999"
     for _ in range(5):
-        r = await client.post("/api/v1/auth/verify-otp", json={"email": "otpuser@ssn.edu.in", "otp": wrong})
+        r = await client.post("/api/v1/auth/register/verify-otp", json={"email": "otpuser@gmail.com", "otp": wrong})
         assert r.status_code == 400
         assert r.json()["error"]["code"] == "OTP_INVALID"
 
-    locked = await client.post("/api/v1/auth/verify-otp", json={"email": "otpuser@ssn.edu.in", "otp": otp})
+    locked = await client.post("/api/v1/auth/register/verify-otp", json={"email": "otpuser@gmail.com", "otp": otp})
     assert locked.status_code == 400
     assert locked.json()["error"]["code"] == "OTP_LOCKED"
 

@@ -16,6 +16,8 @@ from app.models.organization import ClubMemberInvitation, EventStaffAssignment, 
 from app.models.ticketing import TicketCheckIn
 from app.services.audit_service import record_audit_log
 from app.services.email_service import send_email_sync
+from app.services.email_templates import render_branded_email, render_club_member_added_email
+from app.services.notification_service import enqueue_notification
 from app.services.rbac_service import assign_role_to_user, require_scoped_permission, revoke_role_assignment_record
 
 
@@ -185,11 +187,30 @@ async def add_or_invite_club_member(
             organization_id=org_id,
             after_json={"user_id": str(existing_user.id), "email": norm_email, "role_title": role_title},
         )
-        send_email_sync(
-            norm_email,
-            f"Added as Club Member — {org.name}",
-            f"You have been added as a Club Member of {org.name} on SSN SNUC Tickets. Your student account and bookings remain unchanged.",
+        student_name = existing_user.profile.full_name if existing_user.profile else norm_email
+        subj, text_body, html_body = render_club_member_added_email(
+            student_name=student_name,
+            club_name=org.name,
+            web_url=get_settings().WEB_URL,
         )
+        await enqueue_notification(
+            db,
+            user_id=existing_user.id,
+            recipient_email=norm_email,
+            event_type="CLUB_MEMBER_ADDED",
+            template_id="CLUB_MEMBER_ADDED",
+            title=f"Added to {org.name}",
+            subject=subj,
+            body_paragraphs=[
+                f"Hi {student_name},",
+                f"You have been assigned as a Club Member of {org.name} on SSN SNUC Tickets.",
+                "You can now access the Club Operations workspace using your existing student account.",
+            ],
+            cta_label="Open Club Operations",
+            cta_url=f"{get_settings().WEB_URL.rstrip('/')}/operations",
+            send_email=False,
+        )
+        send_email_sync(norm_email, subj, text_body, html_body)
         await db.commit()
         return {"mode": "ADDED_DIRECTLY", "member_id": str(member.id), "email": norm_email, "status": "ACTIVE"}
 
@@ -225,11 +246,21 @@ async def add_or_invite_club_member(
         organization_id=org_id,
         after_json={"email": norm_email},
     )
-    send_email_sync(
-        norm_email,
-        f"Invitation to join {org.name} on SSN SNUC Tickets",
-        f"You have been invited to join {org.name} as a Club Member. Register/sign in with {norm_email} and accept invitation token: {raw_token}",
+    web_url = get_settings().WEB_URL.rstrip("/")
+    invite_url = f"{web_url}/register?invite={raw_token}&email={norm_email}"
+    inv_subj = f"Invitation to join {org.name} — SSN SNUC Tickets"
+    inv_text, inv_html = render_branded_email(
+        subject=inv_subj,
+        headline=f"You are invited to join {org.name}",
+        body_paragraphs=[
+            f"You have been invited to join {org.name} as a Club Member on SSN SNUC Tickets.",
+            f"Register and verify your email ({norm_email}) to activate your student account and accept this invitation.",
+            f"Invitation token: {raw_token}",
+        ],
+        cta_label="Register & Accept Invitation",
+        cta_url=invite_url,
     )
+    send_email_sync(norm_email, inv_subj, inv_text, inv_html)
     await db.commit()
     return {
         "mode": "INVITED",
@@ -362,6 +393,22 @@ async def remove_club_member(db: AsyncSession, org_id: UUID, member_id: UUID, ac
         organization_id=org_id,
         after_json={"user_id": str(member.user_id)},
     )
+    org = (await db.execute(select(Organization).where(Organization.id == org_id))).scalar_one_or_none()
+    target_user = (await db.execute(select(User).where(User.id == member.user_id))).scalar_one_or_none()
+    if org and target_user:
+        await enqueue_notification(
+            db,
+            user_id=target_user.id,
+            recipient_email=target_user.email,
+            event_type="CLUB_MEMBER_REMOVED",
+            template_id="CLUB_MEMBER_REMOVED",
+            title=f"Club Member Access Removed — {org.name}",
+            subject=f"Club Member update — {org.name}",
+            body_paragraphs=[
+                f"Your Club Member access for {org.name} has been removed by a Club Admin.",
+                "Your student account, personal bookings, and event tickets remain completely unaffected.",
+            ],
+        )
     await db.commit()
 
 
@@ -449,6 +496,24 @@ async def assign_staff_to_event(db: AsyncSession, event_id: UUID, user_id: UUID,
         event_id=event_id,
         after_json={"user_id": str(user_id), "can_scan": can_scan},
     )
+    target_user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if target_user:
+        await enqueue_notification(
+            db,
+            user_id=target_user.id,
+            recipient_email=target_user.email,
+            event_type="EVENT_STAFF_ASSIGNED",
+            template_id="EVENT_STAFF_ASSIGNED",
+            title=f"Assigned to Event — {ev.title}",
+            subject=f"Event operations assignment: {ev.title}",
+            body_paragraphs=[
+                f"You have been assigned as event staff for {ev.title}.",
+                "Open Club Operations to view event details and launch the QR scanner.",
+            ],
+            cta_label="Open Club Operations",
+            cta_url=f"{get_settings().WEB_URL.rstrip('/')}/operations",
+            dedup_key=f"staff-assigned:{assignment.id}",
+        )
     await db.commit()
     return {"id": str(assignment.id), "event_id": str(event_id), "user_id": str(user_id), "can_scan": can_scan}
 
@@ -484,4 +549,20 @@ async def revoke_event_staff(db: AsyncSession, event_id: UUID, user_id: UUID, ac
         event_id=event_id,
         after_json={"user_id": str(user_id)},
     )
+    target_user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if target_user:
+        await enqueue_notification(
+            db,
+            user_id=target_user.id,
+            recipient_email=target_user.email,
+            event_type="EVENT_STAFF_REVOKED",
+            template_id="EVENT_STAFF_REVOKED",
+            title=f"Event Assignment Revoked — {ev.title}",
+            subject=f"Event operations update: {ev.title}",
+            body_paragraphs=[
+                f"Your ticket scanning assignment for {ev.title} has been revoked.",
+                "Your personal student account and ticket bookings remain active.",
+            ],
+            dedup_key=f"staff-revoked:{assignment.id}",
+        )
     await db.commit()

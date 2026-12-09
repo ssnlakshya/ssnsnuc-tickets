@@ -16,11 +16,13 @@ from app.models.event import (
 )
 from app.models.festival import Festival, FestivalAnnouncement, FestivalDay
 from app.models.identity import (
+    EmailVerificationChallenge,
     EmailVerificationCode,
     InstitutionalEmailDomain,
     OAuthAccount,
     Permission,
     RefreshToken,
+    RegistrationAuthorization,
     Role,
     RolePermission,
     User,
@@ -72,6 +74,8 @@ __all__ = [
     "UserRoleAssignment",
     "RefreshToken",
     "EmailVerificationCode",
+    "EmailVerificationChallenge",
+    "RegistrationAuthorization",
     "InstitutionalEmailDomain",
     "OAuthAccount",
     "AuditLog",

@@ -118,6 +118,7 @@ async def seed_dev_users(db: AsyncSession) -> dict[str, User]:
                 email=email,
                 password_hash=hash_password(raw_pwd),
                 is_email_verified=True,
+                is_institutionally_verified=email.endswith(("@ssn.edu.in", "@snuchennai.edu.in")),
                 is_active=True,
                 is_suspended=False,
             )
@@ -387,6 +388,9 @@ async def seed_dev_ecosystem(db: AsyncSession, users_by_email: dict[str, User]) 
 
 
 async def run_seed() -> None:
+    from app.core.config import get_settings
+    if get_settings().ENVIRONMENT == "production":
+        raise RuntimeError("seed_dev cannot be executed in production environment.")
     factory = get_session_factory()
     async with factory() as db:
         await seed_rbac_and_policies(db)

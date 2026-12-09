@@ -29,6 +29,12 @@ def _pkce_challenge(verifier: str) -> str:
 
 def create_google_authorization_url() -> dict:
     settings = get_settings()
+    if not settings.GOOGLE_OAUTH_ENABLED:
+        raise AppError(
+            "GOOGLE_OAUTH_DISABLED",
+            "Google Sign-In is disabled on this environment.",
+            status_code=503,
+        )
     if not settings.GOOGLE_CLIENT_ID:
         raise AppError(
             "GOOGLE_OAUTH_NOT_CONFIGURED",
@@ -215,12 +221,22 @@ async def authenticate_google_claims(db: AsyncSession, claims: dict, *, device_i
         await db.commit()
         return {"status": "LOGGED_IN", "tokens": pair.model_dump()}
 
-    # Create brand new STUDENT account
+    # Create brand new STUDENT account (only for permitted student email domains)
+    settings = get_settings()
+    domain = email.split("@")[-1].lower()
     inst = await _resolve_institution_for_email(db, email)
+    allowed_domains = set(settings.allowed_student_domains_list)
+    if allowed_domains and domain not in allowed_domains and inst == "EXTERNAL":
+        raise AppError(
+            "STUDENT_EMAIL_DOMAIN_NOT_ALLOWED",
+            f"Student registration is currently restricted to {', '.join(sorted(allowed_domains))}.",
+            status_code=400,
+        )
     user = User(
         email=email,
         password_hash=hash_password(secrets.token_urlsafe(32)),
         is_email_verified=True,
+        is_institutionally_verified=(inst in {"SSN", "SNUC"}),
         is_active=True,
         is_suspended=False,
         last_login_at=datetime.now(timezone.utc),

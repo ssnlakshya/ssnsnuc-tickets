@@ -44,25 +44,25 @@
         }
       }
     },
-    "/api/v1/auth/register": {
+    "/api/v1/auth/register/request-otp": {
       "post": {
         "tags": [
           "Authentication"
         ],
-        "summary": "Register",
-        "operationId": "register_api_v1_auth_register_post",
+        "summary": "Register Request Otp",
+        "operationId": "register_request_otp_api_v1_auth_register_request_otp_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
+                "$ref": "#/components/schemas/RequestRegistrationOtpRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -85,18 +85,18 @@
         }
       }
     },
-    "/api/v1/auth/verify-otp": {
+    "/api/v1/auth/register/resend-otp": {
       "post": {
         "tags": [
           "Authentication"
         ],
-        "summary": "Verify Email",
-        "operationId": "verify_email_api_v1_auth_verify_otp_post",
+        "summary": "Register Resend Otp",
+        "operationId": "register_resend_otp_api_v1_auth_register_resend_otp_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VerifyEmailRequest"
+                "$ref": "#/components/schemas/RequestRegistrationOtpRequest"
               }
             }
           },
@@ -108,7 +108,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
+                  "$ref": "#/components/schemas/MessageResponse"
                 }
               }
             }
@@ -126,18 +126,18 @@
         }
       }
     },
-    "/api/v1/auth/verify-email": {
+    "/api/v1/auth/register/verify-otp": {
       "post": {
         "tags": [
           "Authentication"
         ],
-        "summary": "Verify Email",
-        "operationId": "verify_email_api_v1_auth_verify_email_post",
+        "summary": "Register Verify Otp",
+        "operationId": "register_verify_otp_api_v1_auth_register_verify_otp_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VerifyEmailRequest"
+                "$ref": "#/components/schemas/VerifyRegistrationOtpRequest"
               }
             }
           },
@@ -149,7 +149,48 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
+                  "$ref": "#/components/schemas/RegistrationAuthorizationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/register/complete": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Register Complete",
+        "operationId": "register_complete_api_v1_auth_register_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteRegistrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPairResponse"
                 }
               }
             }
@@ -384,11 +425,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RefreshRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -425,11 +473,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LogoutRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LogoutRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -566,6 +621,52 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/auth/change-password": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Change Password",
+        "operationId": "change_password_api_v1_auth_change_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/auth/me": {
@@ -1040,6 +1141,308 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/super-admin/clubs": {
+      "get": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "List Clubs",
+        "operationId": "list_clubs_api_v1_super_admin_clubs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Create Club",
+        "operationId": "create_club_api_v1_super_admin_clubs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuperAdminCreateClubRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/super-admin/clubs/{club_id}/accounts": {
+      "post": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Create Club Admin Account",
+        "operationId": "create_club_admin_account_api_v1_super_admin_clubs__club_id__accounts_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "club_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Club Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProvisionClubAdminRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/clubs/{club_id}/accounts/{user_id}": {
+      "patch": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Update Club Admin Account",
+        "operationId": "update_club_admin_account_api_v1_super_admin_clubs__club_id__accounts__user_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "club_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Club Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateClubAdminRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/clubs/{club_id}/accounts/{user_id}/reset-access": {
+      "post": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Reset Club Admin Access",
+        "operationId": "reset_club_admin_access_api_v1_super_admin_clubs__club_id__accounts__user_id__reset_access_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "club_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Club Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetClubAdminAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/users/{user_id}/revoke-sessions": {
+      "post": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Revoke User Sessions",
+        "operationId": "revoke_user_sessions_api_v1_super_admin_users__user_id__revoke_sessions_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/organizations": {
@@ -4785,6 +5188,28 @@
         "type": "object",
         "title": "CancelBookingRequest"
       },
+      "ChangePasswordRequest": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest"
+      },
       "CheckInRequest": {
         "properties": {
           "qr_token": {
@@ -4841,6 +5266,116 @@
         },
         "type": "object",
         "title": "CheckInRequest"
+      },
+      "CompleteRegistrationRequest": {
+        "properties": {
+          "registration_token": {
+            "type": "string",
+            "minLength": 16,
+            "title": "Registration Token"
+          },
+          "full_name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 2,
+            "title": "Full Name"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password"
+          },
+          "confirm_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Password"
+          },
+          "institution": {
+            "type": "string",
+            "enum": [
+              "SSN",
+              "SNUC",
+              "EXTERNAL"
+            ],
+            "title": "Institution",
+            "default": "EXTERNAL"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "year_of_study": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Of Study"
+          },
+          "roll_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roll Number"
+          },
+          "invite_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "registration_token",
+          "full_name",
+          "password"
+        ],
+        "title": "CompleteRegistrationRequest"
       },
       "CsvBatchPreviewResponse": {
         "properties": {
@@ -6690,9 +7225,30 @@
       },
       "LoginRequest": {
         "properties": {
+          "identifier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier"
+          },
           "email": {
-            "type": "string",
-            "format": "email",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "password": {
@@ -6716,7 +7272,6 @@
         },
         "type": "object",
         "required": [
-          "email",
           "password"
         ],
         "title": "LoginRequest"
@@ -6724,15 +7279,19 @@
       "LogoutRequest": {
         "properties": {
           "refresh_token": {
-            "type": "string",
-            "minLength": 16,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Refresh Token"
           }
         },
         "type": "object",
-        "required": [
-          "refresh_token"
-        ],
         "title": "LogoutRequest"
       },
       "ManualMatchRequest": {
@@ -7579,6 +8138,57 @@
         ],
         "title": "PaymentAttemptResponse"
       },
+      "ProvisionClubAdminRequest": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 2,
+            "title": "Full Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "temporary_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Temporary Password"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "full_name",
+          "temporary_password"
+        ],
+        "title": "ProvisionClubAdminRequest"
+      },
       "ReconciliationCandidateResponse": {
         "properties": {
           "id": {
@@ -7635,8 +8245,15 @@
       "RefreshRequest": {
         "properties": {
           "refresh_token": {
-            "type": "string",
-            "minLength": 16,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Refresh Token"
           },
           "device_info": {
@@ -7653,9 +8270,6 @@
           }
         },
         "type": "object",
-        "required": [
-          "refresh_token"
-        ],
         "title": "RefreshRequest"
       },
       "RefundCreateRequest": {
@@ -7728,91 +8342,28 @@
         ],
         "title": "RefundProcessRequest"
       },
-      "RegisterRequest": {
+      "RegistrationAuthorizationResponse": {
         "properties": {
+          "registration_token": {
+            "type": "string",
+            "title": "Registration Token"
+          },
           "email": {
             "type": "string",
-            "format": "email",
             "title": "Email"
           },
-          "password": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 8,
-            "title": "Password"
-          },
-          "full_name": {
-            "type": "string",
-            "maxLength": 160,
-            "minLength": 2,
-            "title": "Full Name"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 24
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "institution": {
-            "type": "string",
-            "enum": [
-              "SSN",
-              "SNUC",
-              "EXTERNAL"
-            ],
-            "title": "Institution",
-            "default": "SSN"
-          },
-          "department": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 120
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Department"
-          },
-          "year_of_study": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 32
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year Of Study"
-          },
-          "roll_number": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Roll Number"
+          "expires_in_seconds": {
+            "type": "integer",
+            "title": "Expires In Seconds"
           }
         },
         "type": "object",
         "required": [
+          "registration_token",
           "email",
-          "password",
-          "full_name"
+          "expires_in_seconds"
         ],
-        "title": "RegisterRequest"
+        "title": "RegistrationAuthorizationResponse"
       },
       "RegistrationFieldInput": {
         "properties": {
@@ -7871,6 +8422,20 @@
         ],
         "title": "RegistrationFieldInput"
       },
+      "RequestRegistrationOtpRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "RequestRegistrationOtpRequest"
+      },
       "ResendOtpRequest": {
         "properties": {
           "email": {
@@ -7881,11 +8446,12 @@
           "purpose": {
             "type": "string",
             "enum": [
+              "REGISTER_STUDENT",
               "VERIFY_EMAIL",
               "RESET_PASSWORD"
             ],
             "title": "Purpose",
-            "default": "VERIFY_EMAIL"
+            "default": "REGISTER_STUDENT"
           }
         },
         "type": "object",
@@ -7893,6 +8459,21 @@
           "email"
         ],
         "title": "ResendOtpRequest"
+      },
+      "ResetClubAdminAccessRequest": {
+        "properties": {
+          "temporary_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Temporary Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "temporary_password"
+        ],
+        "title": "ResetClubAdminAccessRequest"
       },
       "ResetPasswordRequest": {
         "properties": {
@@ -7996,6 +8577,138 @@
           "is_active"
         ],
         "title": "RoleAssignmentSummary"
+      },
+      "SuperAdminCreateClubRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "org_type": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Org Type",
+            "default": "CLUB"
+          },
+          "institution": {
+            "type": "string",
+            "enum": [
+              "SSN",
+              "SNUC",
+              "BOTH"
+            ],
+            "title": "Institution",
+            "default": "SSN"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
+          "contact_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Email"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          },
+          "admin_full_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin Full Name"
+          },
+          "admin_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin Email"
+          },
+          "admin_username": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin Username"
+          },
+          "temporary_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporary Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SuperAdminCreateClubRequest"
       },
       "SuspendUserRequest": {
         "properties": {
@@ -8424,6 +9137,41 @@
         ],
         "title": "TokenPairResponse"
       },
+      "UpdateClubAdminRequest": {
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "revoke_admin_role": {
+            "type": "boolean",
+            "title": "Revoke Admin Role",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "UpdateClubAdminRequest"
+      },
       "UpdateProfileRequest": {
         "properties": {
           "full_name": {
@@ -8596,6 +9344,35 @@
         "type": "object",
         "title": "UpiCallbackRequest"
       },
+      "UserMembershipSummary": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "type": "string",
+            "title": "Organization Name"
+          },
+          "organization_slug": {
+            "type": "string",
+            "title": "Organization Slug"
+          },
+          "role_title": {
+            "type": "string",
+            "title": "Role Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "organization_name",
+          "organization_slug",
+          "role_title"
+        ],
+        "title": "UserMembershipSummary"
+      },
       "UserProfileSchema": {
         "properties": {
           "full_name": {
@@ -8680,9 +9457,30 @@
             "type": "string",
             "title": "Email"
           },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
           "is_email_verified": {
             "type": "boolean",
             "title": "Is Email Verified"
+          },
+          "is_institutionally_verified": {
+            "type": "boolean",
+            "title": "Is Institutionally Verified",
+            "default": false
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password",
+            "default": false
           },
           "is_active": {
             "type": "boolean",
@@ -8734,6 +9532,17 @@
             "type": "array",
             "title": "Permissions",
             "default": []
+          },
+          "memberships": {
+            "items": {
+              "$ref": "#/components/schemas/UserMembershipSummary"
+            },
+            "type": "array",
+            "title": "Memberships",
+            "default": []
+          },
+          "workspaces": {
+            "$ref": "#/components/schemas/WorkspaceAvailability"
           }
         },
         "type": "object",
@@ -8780,7 +9589,7 @@
         ],
         "title": "ValidationError"
       },
-      "VerifyEmailRequest": {
+      "VerifyRegistrationOtpRequest": {
         "properties": {
           "email": {
             "type": "string",
@@ -8799,7 +9608,7 @@
           "email",
           "otp"
         ],
-        "title": "VerifyEmailRequest"
+        "title": "VerifyRegistrationOtpRequest"
       },
       "WaitlistJoinRequest": {
         "properties": {
@@ -8820,6 +9629,37 @@
           "ticket_type_id"
         ],
         "title": "WaitlistJoinRequest"
+      },
+      "WorkspaceAvailability": {
+        "properties": {
+          "student": {
+            "type": "boolean",
+            "title": "Student",
+            "default": true
+          },
+          "operations": {
+            "type": "boolean",
+            "title": "Operations",
+            "default": false
+          },
+          "admin": {
+            "type": "boolean",
+            "title": "Admin",
+            "default": false
+          },
+          "super_admin": {
+            "type": "boolean",
+            "title": "Super Admin",
+            "default": false
+          },
+          "default_route": {
+            "type": "string",
+            "title": "Default Route",
+            "default": "/"
+          }
+        },
+        "type": "object",
+        "title": "WorkspaceAvailability"
       }
     },
     "securitySchemes": {

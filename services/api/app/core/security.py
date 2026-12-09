@@ -86,6 +86,24 @@ def verify_sha256_match(plain_value: str, stored_hash: str) -> bool:
     return hmac.compare_digest(sha256_hex(plain_value), stored_hash)
 
 
+def _otp_hmac_key() -> bytes:
+    settings = get_settings()
+    secret = (settings.OTP_HMAC_SECRET or settings.JWT_SECRET_KEY).encode("utf-8")
+    return hashlib.sha256(b"ssnsnuc-otp-hmac:" + secret).digest()
+
+
+def hmac_otp_hex(email: str, purpose: str, otp: str) -> str:
+    """Compute keyed HMAC-SHA256 for an OTP scoped to normalized email and purpose."""
+    msg = f"{email.strip().lower()}:{purpose.strip().upper()}:{otp}".encode("utf-8")
+    return hmac.new(_otp_hmac_key(), msg, hashlib.sha256).hexdigest()
+
+
+def verify_hmac_otp(email: str, purpose: str, otp: str, stored_hmac: str) -> bool:
+    """Constant-time verification of a keyed OTP HMAC."""
+    expected = hmac_otp_hex(email, purpose, otp)
+    return hmac.compare_digest(expected, stored_hmac)
+
+
 def create_access_token(user_id: UUID, session_family_id: Optional[UUID] = None, extra: Optional[Dict[str, Any]] = None) -> str:
     settings = get_settings()
     now = datetime.now(timezone.utc)

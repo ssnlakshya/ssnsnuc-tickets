@@ -27,18 +27,24 @@ export function formatPaiseToInr(paise: number): string {
 export interface ApiClientConfig {
   baseUrl: string;
   getAccessToken?: () => string | null | Promise<string | null>;
-  onUnauthorized?: () => Promise<string | null>;
+  getCsrfToken?: () => string | null;
+  onUnauthorized?: () => Promise<string | null | boolean>;
+  credentials?: RequestCredentials;
 }
 
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken?: () => string | null | Promise<string | null>;
-  private readonly onUnauthorized?: () => Promise<string | null>;
+  private readonly getCsrfToken?: () => string | null;
+  private readonly onUnauthorized?: () => Promise<string | null | boolean>;
+  private readonly credentials: RequestCredentials;
 
   constructor(config: ApiClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.getAccessToken = config.getAccessToken;
+    this.getCsrfToken = config.getCsrfToken;
     this.onUnauthorized = config.onUnauthorized;
+    this.credentials = config.credentials ?? "include";
   }
 
   async request<T>(path: string, init: RequestInit = {}, retryOnAuth = true): Promise<T> {
@@ -52,14 +58,23 @@ export class ApiClient {
       headers.set("Authorization", `Bearer ${token}`);
     }
 
+    const method = (init.method || "GET").toUpperCase();
+    if (!["GET", "HEAD", "OPTIONS"].includes(method) && this.getCsrfToken) {
+      const csrf = this.getCsrfToken();
+      if (csrf && !headers.has("X-CSRF-Token")) {
+        headers.set("X-CSRF-Token", csrf);
+      }
+    }
+
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...init,
       headers,
+      credentials: init.credentials ?? this.credentials,
     });
 
     if (res.status === 401 && retryOnAuth && this.onUnauthorized) {
-      const nextToken = await this.onUnauthorized();
-      if (nextToken) {
+      const refreshed = await this.onUnauthorized();
+      if (refreshed) {
         return this.request<T>(path, init, false);
       }
     }

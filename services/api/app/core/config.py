@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 14
 
-    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001"
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     DATABASE_URL: str = "postgresql+asyncpg://ssnsnuc:ssnsnuc_dev_password@localhost:5433/ssnsnuc_tickets"
     DATABASE_URL_SYNC: str = "postgresql+psycopg://ssnsnuc:ssnsnuc_dev_password@localhost:5433/ssnsnuc_tickets"
@@ -54,17 +54,30 @@ class Settings(BaseSettings):
     SMTP_ENABLED: bool = True
     SMTP_USE_TLS: bool = False
     SMTP_USE_SSL: bool = False
+    SMTP_TIMEOUT_SECONDS: int = 10
+    SMTP_MAX_RETRIES: int = 2
 
+    GOOGLE_OAUTH_ENABLED: bool = True
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
 
+    OTP_LENGTH: int = 6
     OTP_EXPIRY_SECONDS: int = 300
     OTP_RESEND_COOLDOWN_SECONDS: int = 60
     OTP_MAX_ATTEMPTS: int = 5
+    OTP_MAX_RESENDS_PER_HOUR: int = 5
+    REGISTRATION_TOKEN_EXPIRY_SECONDS: int = 600
+    STUDENT_ALLOWED_EMAIL_DOMAINS: str = "gmail.com"
+    OTP_HMAC_SECRET: str = ""
 
+    WEB_URL: str = "http://localhost:3000"
     STUDENT_WEB_URL: str = "http://localhost:3000"
-    ADMIN_WEB_URL: str = "http://localhost:3001"
+    ADMIN_WEB_URL: str = "http://localhost:3000"
+
+    @property
+    def allowed_student_domains_list(self) -> List[str]:
+        return [d.strip().lower() for d in self.STUDENT_ALLOWED_EMAIL_DOMAINS.split(",") if d.strip()]
 
     UNPAID_RESERVATION_MINUTES: int = 15
     VERIFICATION_OVERDUE_HOURS: int = 24
