@@ -19,6 +19,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#09090B" } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="login" options={{ presentation: "modal" }} />
+        <Stack.Screen name="events/[slug]" />
       </Stack>
     </QueryClientProvider>
   );

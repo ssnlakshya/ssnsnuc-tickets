@@ -3,7 +3,7 @@
 ## Status Overview
 - **Phase 0 (Architecture, Schema & Planning):** Completed
 - **Phase 1 (Foundation — Monorepo, Docker, FastAPI, Auth, RBAC, Web & Mobile Shells):** Completed
-- **Phase 2 (Event Ecosystem):** In Progress
+- **Phase 2 (Event Ecosystem):** Completed
 - **Phase 3 (Free Ticketing):** Pending
 - **Phase 4 (Centralized UPI Payment & CSV Reconciliation):** Pending
 - **Phase 5 (Event Operations & QR Check-in):** Pending
@@ -16,12 +16,18 @@
 - **Implemented**: Authored architecture, database schema, implementation plan, security, payment workflow, CSV reconciliation, API documentation, deployment, testing, and agent guidelines.
 
 ## Phase 1 — Foundation
+- **Implemented**: Monorepo workspaces, Docker Compose, FastAPI auth + Argon2id + rotating refresh tokens + scoped RBAC + audit logs, Student Web, Admin Web, and Mobile shells.
+- **Tests Executed**: `pytest -v` (3 passed), `npm run typecheck` (6/6 workspaces passed).
+
+## Phase 2 — Event Ecosystem
 - **Implemented**:
-  - Monorepo workspaces (`apps/student-web`, `apps/admin-web`, `apps/mobile`, `packages/design-tokens`, `packages/shared-types`, `packages/api-client`, `services/api`) and `docker-compose.yml` + `.env.example` + backup/restore scripts.
-  - FastAPI backend with Argon2id password hashing, JWT access tokens, rotating SHA-256 refresh tokens with reuse-detection family revocation, email OTP verification & password reset, institutional domain validation (`ssn.edu.in`, `snuchennai.edu.in`), scoped RBAC (`STUDENT`, `CLUB_ADMIN`, `EVENT_COORDINATOR`, `CHECKIN_VOLUNTEER`, `FINANCE_TEAM`, `LAKSHYA_TECH`, `FESTIVAL_ADMIN`, `SUPER_ADMIN`), audit logging, and dev seeder.
-  - Next.js Student Web (5-tab responsive nav, light/dark mode, login/register+OTP/profile), Next.js Admin Portal (role-scoped sidebar & login), and Expo Router Mobile app (SecureStore + Zustand + 5-tab layout).
+  - Organizations & club isolation (`organizations.py`, `organization_service.py`), Festivals & Days (`festival.py`), Events & Ticket Inventory invariants (`event.py`, `event_service.py`, `events.py`), magic-byte image uploads (`uploads.py`), enriched `seed_dev.py`.
+  - Student Web: `EventCard`, Explore feed, debounced Search & multi-facet Filters, Event Detail with sticky ticket tier card, Saved Events, and Club Public page.
+  - Admin Web: Organizations management (`apps/admin-web/src/app/organizations/page.tsx`) and Events Builder + Approval Queue (`apps/admin-web/src/app/events/page.tsx`).
+  - Mobile: Explore, Search, Saved, and Event Detail screens (`apps/mobile/app/`).
+  - Phase README: `readme/phase-2-event-ecosystem.md`.
 - **Tests Executed**:
-  - `pytest -v`: 3 passed in `tests/test_phase1_auth_rbac.py`.
-  - `npm run typecheck`: all 6 JS/TS workspaces passed `tsc --noEmit`.
-  - Exported `packages/shared-types/openapi.json`.
-- **Known Limitations**: Docker Compose services not started locally yet (Docker Desktop daemon was offline during Phase 1); backend tests executed against SQLite test engine while PostgreSQL-specific constraints remain configured in models/Alembic.
+  - `services/api/.venv/Scripts/pytest.exe -v`: **4 passed** (`test_phase1_auth_rbac.py` + `test_phase2_events.py`).
+  - `npm run typecheck`: **6/6 workspaces passed**.
+  - `npm run build:web`: **Student Web & Admin Web Next.js production builds succeeded**.
+- **Known Limitations**: Booking & ticketing routes (`/events/[slug]/book`, `/tickets`) will be implemented in Phase 3 & Phase 4; Docker Desktop was offline during local test runs (Pytest ran against SQLite test engine).
