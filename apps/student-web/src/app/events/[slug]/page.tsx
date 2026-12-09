@@ -87,7 +87,7 @@ export default function EventDetailPage() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {event.category_name && (
-                <span className="rounded-full bg-indigo-600 px-3 py-1 text-xs font-bold">{event.category_name}</span>
+                <span className="rounded-full bg-[#6b3df0] px-3 py-1 text-xs font-bold">{event.category_name}</span>
               )}
               <Link
                 href={`/clubs/${event.organization_slug}`}
@@ -127,7 +127,7 @@ export default function EventDetailPage() {
         <div className="space-y-8 lg:col-span-8">
           <div className="grid gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:grid-cols-3">
             <div className="flex items-start gap-3">
-              <Calendar className="mt-0.5 h-5 w-5 shrink-0 text-indigo-400" />
+              <Calendar className="mt-0.5 h-5 w-5 shrink-0 text-[#6b3df0]" />
               <div>
                 <div className="text-xs font-semibold text-[var(--text-secondary)]">Date &amp; Time</div>
                 <div className="mt-0.5 text-sm font-bold">
@@ -208,8 +208,8 @@ export default function EventDetailPage() {
 
         {/* Desktop & Tablet Ticket Card (visible on mobile too above sticky bar if desired, sticky on lg+) */}
         <aside className="lg:col-span-4">
-          <div className="space-y-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xl sm:p-6 lg:sticky lg:top-24">
-            <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">Passes &amp; Categories</div>
+          <div className="space-y-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm sm:p-6 lg:sticky lg:top-24">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-[#6b3df0]">Passes &amp; Categories</div>
             <div className="space-y-2.5">
               {event.ticket_types.map((tt) => (
                 <div key={tt.id} className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
@@ -225,7 +225,7 @@ export default function EventDetailPage() {
               type="button"
               disabled={!canBook}
               onClick={() => router.push(`/events/${event.slug}/book`)}
-              className="hidden w-full rounded-full bg-indigo-600 py-3.5 text-sm font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-zinc-700 lg:block"
+              className="hidden w-full rounded-full bg-[#6b3df0] py-3.5 text-sm font-bold text-white transition hover:bg-[#5a2ee0] disabled:cursor-not-allowed disabled:bg-zinc-400 lg:block"
             >
               {ctaLabel[event.cta_state] || event.cta_state}
             </button>
@@ -246,7 +246,7 @@ export default function EventDetailPage() {
           type="button"
           disabled={!canBook}
           onClick={() => router.push(`/events/${event.slug}/book`)}
-          className="min-h-[44px] rounded-full bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white disabled:bg-zinc-700"
+          className="min-h-[44px] rounded-full bg-[#6b3df0] px-6 py-2.5 text-sm font-bold text-white disabled:bg-zinc-400"
         >
           {ctaLabel[event.cta_state] || event.cta_state}
         </button>

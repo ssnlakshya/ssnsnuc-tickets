@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, status
+from typing import Optional
+from fastapi import APIRouter, Depends, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -17,9 +19,15 @@ from app.schemas.auth import (
     VerifyEmailRequest,
 )
 from app.schemas.common import MessageResponse
-from app.services import auth_service
+from app.services import auth_service, oauth_service
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+class GoogleLinkRequest(BaseModel):
+    link_token: str = Field(min_length=16)
+    password: str = Field(min_length=1, max_length=128)
+    device_info: Optional[str] = None
 
 
 @router.post("/register", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
@@ -29,6 +37,7 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
 
 
 @router.post("/verify-email", response_model=UserResponse)
+@router.post("/verify-otp", response_model=UserResponse)
 async def verify_email(payload: VerifyEmailRequest, db: AsyncSession = Depends(get_db)):
     user = await auth_service.verify_email_otp(db, payload.email, payload.otp)
     return await auth_service.build_user_response(db, user)
@@ -43,6 +52,30 @@ async def resend_otp(payload: ResendOtpRequest, db: AsyncSession = Depends(get_d
 @router.post("/login", response_model=TokenPairResponse)
 async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
     return await auth_service.login_user(db, payload)
+
+
+@router.get("/google")
+async def google_login_url():
+    return oauth_service.create_google_authorization_url()
+
+
+@router.get("/google/callback")
+async def google_callback(
+    code: str = Query(...),
+    state: str = Query(...),
+    device_info: Optional[str] = Query(default="web"),
+    db: AsyncSession = Depends(get_db),
+):
+    state_data = oauth_service.validate_oauth_state(state)
+    claims = await oauth_service.exchange_google_code_and_verify(code, state_data)
+    return await oauth_service.authenticate_google_claims(db, claims, device_info=device_info)
+
+
+@router.post("/google/link")
+async def google_link_account(payload: GoogleLinkRequest, db: AsyncSession = Depends(get_db)):
+    return await oauth_service.confirm_google_account_link(
+        db, payload.link_token, payload.password, device_info=payload.device_info
+    )
 
 
 @router.post("/refresh", response_model=TokenPairResponse)

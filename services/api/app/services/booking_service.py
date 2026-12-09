@@ -24,6 +24,7 @@ from app.schemas.bookings import (
     WaitlistJoinRequest,
 )
 from app.services.audit_service import record_audit_log
+from app.services.notification_service import enqueue_notification
 from app.services.ticket_service import mint_tickets_for_confirmed_booking, to_ticket_pass_response
 
 
@@ -336,6 +337,25 @@ async def create_free_booking(
     ).scalar_one()
     await mint_tickets_for_confirmed_booking(db, booking_loaded)
 
+    await enqueue_notification(
+        db,
+        user_id=user.id,
+        recipient_email=user_loaded.email,
+        event_type="FREE_BOOKING_CONFIRMED",
+        template_id="FREE_BOOKING_CONFIRMED",
+        title=f"Booking Confirmed — {event.title}",
+        subject=f"Your Ticket for {event.title} ({booking.booking_reference})",
+        body_paragraphs=[
+            f"Your free registration for {event.title} is confirmed.",
+            "Your digital QR pass is attached in My Tickets on SSN SNUC Tickets.",
+        ],
+        meta_rows=[
+            ("Booking Reference", booking.booking_reference),
+            ("Event", event.title),
+            ("Tickets Issued", str(total_qty)),
+        ],
+        dedup_key=f"free_confirm:{booking.id}",
+    )
     await record_audit_log(
         db,
         action="FREE_BOOKING_CONFIRMED",
@@ -402,6 +422,19 @@ async def cancel_own_booking(db: AsyncSession, booking_id: UUID, user: User, rea
         t.revoked_at = now
         t.revocation_reason = reason or "Booking cancelled by attendee"
 
+    await enqueue_notification(
+        db,
+        user_id=user.id,
+        recipient_email=user.email,
+        event_type="BOOKING_CANCELLED",
+        template_id="BOOKING_CANCELLED",
+        title="Booking Cancelled",
+        subject=f"Booking Cancelled ({booking.booking_reference})",
+        body_paragraphs=[
+            f"Your booking {booking.booking_reference} has been cancelled and associated passes were revoked.",
+        ],
+        dedup_key=f"booking_cancel:{booking.id}",
+    )
     await record_audit_log(
         db,
         action="BOOKING_CANCELLED",

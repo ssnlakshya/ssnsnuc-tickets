@@ -2,6 +2,7 @@ from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,10 +21,15 @@ from app.schemas.events import (
     TicketTypeCreate,
     TicketTypeResponse,
 )
-from app.services import event_service
+from app.services import event_service, member_service
 from app.services.rbac_service import user_has_permission
 
 router = APIRouter(prefix="/events", tags=["Events & Discovery"])
+
+
+class AssignEventStaffRequest(BaseModel):
+    user_id: UUID
+    can_scan: bool = True
 
 
 @router.get("/explore", response_model=ExploreResponse)
@@ -219,3 +225,33 @@ async def unsave_event(
         await db.delete(existing)
         await db.commit()
     return MessageResponse(message="Event removed from saved.")
+
+
+@router.get("/{event_id}/staff")
+async def list_event_staff(
+    event_id: UUID,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await member_service.list_event_staff(db, event_id, actor)
+
+
+@router.post("/{event_id}/staff")
+async def assign_event_staff(
+    event_id: UUID,
+    payload: AssignEventStaffRequest,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await member_service.assign_staff_to_event(db, event_id, payload.user_id, payload.can_scan, actor)
+
+
+@router.delete("/{event_id}/staff/{user_id}", response_model=MessageResponse)
+async def revoke_event_staff(
+    event_id: UUID,
+    user_id: UUID,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await member_service.revoke_event_staff(db, event_id, user_id, actor)
+    return MessageResponse(message="Event scanner assignment revoked.")

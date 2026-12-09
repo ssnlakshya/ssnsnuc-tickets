@@ -1,14 +1,10 @@
 export type Institution = "SSN" | "SNUC" | "EXTERNAL";
 
 export type RoleName =
-  | "STUDENT"
-  | "CLUB_ADMIN"
-  | "EVENT_COORDINATOR"
-  | "CHECKIN_VOLUNTEER"
-  | "FINANCE_TEAM"
-  | "LAKSHYA_TECH"
-  | "FESTIVAL_ADMIN"
-  | "SUPER_ADMIN";
+  | "SUPER_ADMIN"
+  | "ADMIN"
+  | "CLUB_MEMBER"
+  | "STUDENT";
 
 export interface UserProfile {
   full_name: string;

@@ -18,6 +18,7 @@ from app.models.festival import Festival, FestivalAnnouncement, FestivalDay
 from app.models.identity import (
     EmailVerificationCode,
     InstitutionalEmailDomain,
+    OAuthAccount,
     Permission,
     RefreshToken,
     Role,
@@ -26,8 +27,21 @@ from app.models.identity import (
     UserProfile,
     UserRoleAssignment,
 )
-from app.models.operations import AuditLog, FeatureFlag, FileUpload, SystemPolicy
-from app.models.organization import Organization, OrganizationMember, OrganizationSetting
+from app.models.operations import (
+    AuditLog,
+    FeatureFlag,
+    FileUpload,
+    Notification,
+    NotificationDelivery,
+    SystemPolicy,
+)
+from app.models.organization import (
+    ClubMemberInvitation,
+    EventStaffAssignment,
+    Organization,
+    OrganizationMember,
+    OrganizationSetting,
+)
 from app.models.payment import (
     BankImportBatch,
     BankImportRow,
@@ -43,6 +57,7 @@ from app.models.ticketing import (
     Booking,
     BookingAttendee,
     BookingItem,
+    CheckInAttemptLog,
     Ticket,
     TicketCheckIn,
     WaitlistEntry,
@@ -58,13 +73,18 @@ __all__ = [
     "RefreshToken",
     "EmailVerificationCode",
     "InstitutionalEmailDomain",
+    "OAuthAccount",
     "AuditLog",
     "FileUpload",
     "FeatureFlag",
     "SystemPolicy",
+    "Notification",
+    "NotificationDelivery",
     "Organization",
     "OrganizationMember",
     "OrganizationSetting",
+    "EventStaffAssignment",
+    "ClubMemberInvitation",
     "Festival",
     "FestivalDay",
     "FestivalAnnouncement",
@@ -87,6 +107,7 @@ __all__ = [
     "BookingAttendee",
     "Ticket",
     "TicketCheckIn",
+    "CheckInAttemptLog",
     "WaitlistEntry",
     "MerchantConfiguration",
     "PaymentAttempt",

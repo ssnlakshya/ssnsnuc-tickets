@@ -38,6 +38,8 @@ from app.schemas.auth import (
 )
 from app.services.audit_service import record_audit_log
 from app.services.email_service import send_email_sync
+from app.services.email_templates import render_branded_email
+from app.services.notification_service import enqueue_notification
 from app.services.rbac_service import assign_role_to_user, extract_effective_permissions
 
 
@@ -99,8 +101,27 @@ async def build_user_response(db: AsyncSession, user: User) -> UserResponse:
     )
 
 
-async def _issue_otp(db: AsyncSession, user: User, purpose: str) -> str:
+async def _issue_otp(db: AsyncSession, user: User, purpose: str, *, enforce_cooldown: bool = False) -> str:
+    settings = get_settings()
     now = datetime.now(timezone.utc)
+    if enforce_cooldown:
+        latest = (
+            await db.execute(
+                select(EmailVerificationCode)
+                .where(
+                    EmailVerificationCode.user_id == user.id,
+                    EmailVerificationCode.purpose == purpose,
+                )
+                .order_by(EmailVerificationCode.created_at.desc())
+            )
+        ).scalars().first()
+        if latest and (now - _ensure_utc(latest.created_at)).total_seconds() < settings.OTP_RESEND_COOLDOWN_SECONDS:
+            raise AppError(
+                "OTP_RESEND_COOLDOWN",
+                f"Please wait {settings.OTP_RESEND_COOLDOWN_SECONDS} seconds before requesting a new OTP.",
+                status_code=429,
+            )
+
     await db.execute(
         update(EmailVerificationCode)
         .where(
@@ -115,17 +136,23 @@ async def _issue_otp(db: AsyncSession, user: User, purpose: str) -> str:
         user_id=user.id,
         purpose=purpose,
         code_hash=sha256_hex(otp),
-        expires_at=now + timedelta(minutes=10),
+        expires_at=now + timedelta(seconds=settings.OTP_EXPIRY_SECONDS),
     )
     db.add(record)
     await db.flush()
 
     subject = "Verify your SSN SNUC Tickets email" if purpose == "VERIFY_EMAIL" else "Reset your SSN SNUC Tickets password"
-    send_email_sync(
-        user.email,
-        subject,
-        f"Your verification code is: {otp}. It expires in 10 minutes.",
+    headline = "Email Verification Code" if purpose == "VERIFY_EMAIL" else "Password Reset Code"
+    mins = max(1, settings.OTP_EXPIRY_SECONDS // 60)
+    plain_text, body_html = render_branded_email(
+        subject=subject,
+        headline=headline,
+        body_paragraphs=[
+            f"Your 6-digit verification code is: {otp}",
+            f"This code expires in {mins} minutes. Never share this code with anyone.",
+        ],
     )
+    send_email_sync(user.email, subject, plain_text, body_html)
     return otp
 
 
@@ -187,6 +214,7 @@ async def register_student(db: AsyncSession, payload: RegisterRequest) -> tuple[
 
 
 async def verify_email_otp(db: AsyncSession, email: str, otp: str) -> User:
+    settings = get_settings()
     normalized_email = email.strip().lower()
     user = (await db.execute(select(User).where(User.email == normalized_email))).scalar_one_or_none()
     if not user:
@@ -205,7 +233,7 @@ async def verify_email_otp(db: AsyncSession, email: str, otp: str) -> User:
     code_row = (await db.execute(stmt)).scalar_one_or_none()
     if not code_row or _ensure_utc(code_row.expires_at) < now:
         raise AppError("OTP_EXPIRED", "Verification code is invalid or expired.")
-    if code_row.attempts >= 5:
+    if code_row.attempts >= settings.OTP_MAX_ATTEMPTS:
         raise AppError("OTP_LOCKED", "Maximum OTP attempts exceeded. Please request a new code.")
 
     if not verify_sha256_match(otp, code_row.code_hash):
@@ -214,7 +242,23 @@ async def verify_email_otp(db: AsyncSession, email: str, otp: str) -> User:
         raise AppError("OTP_INVALID", "Incorrect verification code.")
 
     code_row.consumed_at = now
+    first_verify = not user.is_email_verified
     user.is_email_verified = True
+    if first_verify:
+        await enqueue_notification(
+            db,
+            user_id=user.id,
+            recipient_email=user.email,
+            event_type="AUTH_WELCOME",
+            template_id="AUTH_WELCOME",
+            title="Welcome to SSN SNUC Tickets",
+            subject="Welcome to SSN SNUC Tickets",
+            body_paragraphs=[
+                "Your email has been verified and your student account is now active.",
+                "Browse upcoming SSN & SNUC events, register in one tap, and access your digital QR passes.",
+            ],
+            dedup_key=f"welcome:{user.id}",
+        )
     await record_audit_log(
         db,
         action="USER_EMAIL_VERIFIED",
@@ -231,7 +275,7 @@ async def resend_otp(db: AsyncSession, email: str, purpose: str) -> Optional[str
     user = (await db.execute(select(User).where(User.email == normalized_email))).scalar_one_or_none()
     if not user:
         return None
-    otp = await _issue_otp(db, user, purpose)
+    otp = await _issue_otp(db, user, purpose, enforce_cooldown=True)
     await db.commit()
     return otp
 

@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import List, Optional, Set
 from uuid import UUID
 
@@ -6,8 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import ForbiddenError, NotFoundError
-from app.core.rbac_constants import ROLE_SUPER_ADMIN
+from app.core.rbac_constants import LEGACY_ROLE_MAPPING, ROLE_ADMIN, ROLE_SUPER_ADMIN
+from app.models.event import Event
 from app.models.identity import Role, RolePermission, UserRoleAssignment
+from app.models.organization import EventStaffAssignment
 
 
 async def get_user_role_assignments(db: AsyncSession, user_id: UUID) -> List[UserRoleAssignment]:
@@ -33,6 +36,11 @@ def extract_effective_permissions(assignments: List[UserRoleAssignment]) -> Set[
             if rp.permission:
                 perms.add(rp.permission.code)
     return perms
+
+
+async def is_super_admin(db: AsyncSession, user_id: UUID) -> bool:
+    assignments = await get_user_role_assignments(db, user_id)
+    return any(a.role and a.role.name == ROLE_SUPER_ADMIN for a in assignments)
 
 
 async def user_has_permission(
@@ -71,6 +79,40 @@ async def user_has_permission(
     return False
 
 
+async def user_can_scan_event(db: AsyncSession, user_id: UUID, event_id: UUID) -> bool:
+    """
+    Deny-by-default check-in scanner authorization:
+    - Global SUPER_ADMIN -> allowed.
+    - Scoped ADMIN for the event's organization -> allowed.
+    - CLUB_MEMBER -> allowed ONLY if an active EventStaffAssignment(event_id, user_id, can_scan=True) exists!
+      Club membership alone does NOT grant access to every event.
+    """
+    ev = (await db.execute(select(Event).where(Event.id == event_id))).scalar_one_or_none()
+    if not ev:
+        return False
+
+    assignments = await get_user_role_assignments(db, user_id)
+    for a in assignments:
+        if not a.role:
+            continue
+        if a.role.name == ROLE_SUPER_ADMIN:
+            return True
+        if a.role.name == ROLE_ADMIN and (a.organization_id == ev.organization_id or a.event_id == ev.id):
+            return True
+
+    staff = (
+        await db.execute(
+            select(EventStaffAssignment).where(
+                EventStaffAssignment.event_id == event_id,
+                EventStaffAssignment.user_id == user_id,
+                EventStaffAssignment.is_active.is_(True),
+                EventStaffAssignment.can_scan.is_(True),
+            )
+        )
+    ).scalar_one_or_none()
+    return staff is not None
+
+
 async def require_scoped_permission(
     db: AsyncSession,
     user_id: UUID,
@@ -102,7 +144,8 @@ async def assign_role_to_user(
     event_id: Optional[UUID] = None,
     festival_id: Optional[UUID] = None,
 ) -> UserRoleAssignment:
-    role_res = await db.execute(select(Role).where(Role.name == role_name))
+    canonical_name = LEGACY_ROLE_MAPPING.get(role_name.strip().upper(), role_name.strip().upper())
+    role_res = await db.execute(select(Role).where(Role.name == canonical_name))
     role = role_res.scalar_one_or_none()
     if not role:
         raise NotFoundError(f"Role '{role_name}' does not exist.")
@@ -118,6 +161,8 @@ async def assign_role_to_user(
     if existing:
         existing.is_active = True
         existing.assigned_by = assigned_by
+        existing.revoked_at = None
+        existing.revoked_by = None
         await db.flush()
         return existing
 
@@ -133,3 +178,15 @@ async def assign_role_to_user(
     db.add(assignment)
     await db.flush()
     return assignment
+
+
+async def revoke_role_assignment_record(
+    db: AsyncSession,
+    assignment: UserRoleAssignment,
+    *,
+    revoked_by: Optional[UUID],
+) -> None:
+    assignment.is_active = False
+    assignment.revoked_at = datetime.now(timezone.utc)
+    assignment.revoked_by = revoked_by
+    await db.flush()

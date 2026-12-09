@@ -19,6 +19,7 @@ from app.models.payment import MerchantConfiguration, PaymentAttempt, PaymentCal
 from app.models.ticketing import Booking, BookingAttendee, BookingItem
 from app.schemas.payments import PaidBookingCreateRequest, PaymentAttemptResponse, UpiCallbackRequest
 from app.services.audit_service import record_audit_log
+from app.services.notification_service import enqueue_notification
 from app.services.booking_service import (
     _booking_load_options,
     _generate_booking_reference,
@@ -272,6 +273,24 @@ async def create_paid_booking_and_attempt(
             )
 
     attempt = await _create_attempt_for_booking(db, booking, merchant)
+    await enqueue_notification(
+        db,
+        user_id=user.id,
+        recipient_email=user_loaded.email,
+        event_type="PAID_BOOKING_CREATED",
+        template_id="PAID_BOOKING_CREATED",
+        title=f"Complete Payment — {event.title}",
+        subject=f"Booking Reserved ({booking.booking_reference})",
+        body_paragraphs=[
+            f"Your seats for {event.title} are reserved for {ttl_minutes} minutes.",
+            f"Pay {paise_to_upi_amount(total_amount_paise)} INR to {merchant.merchant_display_name} ({merchant.merchant_upi_id}).",
+        ],
+        meta_rows=[
+            ("Booking Reference", booking.booking_reference),
+            ("Amount", f"INR {paise_to_upi_amount(total_amount_paise)}"),
+        ],
+        dedup_key=f"paid_created:{booking.id}",
+    )
     await record_audit_log(
         db,
         action="PAID_BOOKING_INITIATED",

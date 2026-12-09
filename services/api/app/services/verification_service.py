@@ -21,6 +21,7 @@ from app.models.payment import (
 )
 from app.models.ticketing import Booking, Ticket
 from app.services.audit_service import record_audit_log
+from app.services.notification_service import enqueue_notification
 from app.services.payment_service import _utc, normalize_utr
 from app.services.ticket_service import mint_tickets_for_confirmed_booking
 
@@ -377,6 +378,22 @@ async def approve_payment(
     )
 
     tickets = await mint_tickets_for_confirmed_booking(db, booking)
+    student = (await db.execute(select(User).where(User.id == booking.user_id))).scalar_one()
+    await enqueue_notification(
+        db,
+        user_id=booking.user_id,
+        recipient_email=student.email,
+        event_type="PAYMENT_VERIFIED",
+        template_id="PAYMENT_VERIFIED",
+        title="Payment Verified & QR Pass Issued",
+        subject=f"Payment Confirmed — {booking.booking_reference}",
+        body_paragraphs=[
+            f"SSN Lakshya Finance has verified your payment for booking {booking.booking_reference}.",
+            "Your digital QR pass is now active in My Tickets.",
+        ],
+        meta_rows=[("Booking Reference", booking.booking_reference), ("Tickets Issued", str(len(tickets)))],
+        dedup_key=f"payment_approved:{booking.id}",
+    )
     await record_audit_log(
         db,
         action="PAYMENT_FINANCE_APPROVED",
@@ -488,6 +505,21 @@ async def reject_payment(
 
     att.review_locked_by = None
     att.review_lock_expires_at = None
+    student = (await db.execute(select(User).where(User.id == booking.user_id))).scalar_one()
+    await enqueue_notification(
+        db,
+        user_id=booking.user_id,
+        recipient_email=student.email,
+        event_type="PAYMENT_REJECTED",
+        template_id="PAYMENT_REJECTED",
+        title="Payment Verification Update",
+        subject=f"Payment Rejected — {booking.booking_reference}",
+        body_paragraphs=[
+            f"Your payment attempt for booking {booking.booking_reference} could not be verified.",
+            f"Reason: {reason}",
+        ],
+        dedup_key=f"payment_rejected:{pv.id}",
+    )
     await record_audit_log(
         db,
         action="PAYMENT_FINANCE_REJECTED",

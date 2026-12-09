@@ -19,6 +19,16 @@ const AdminAuthContext = createContext<AdminAuthContextValue>({
   logout: async () => {},
 });
 
+interface ThemeContextValue {
+  theme: "dark" | "light";
+  toggleTheme: () => void;
+}
+
+const ThemeContext = createContext<ThemeContextValue>({
+  theme: "light",
+  toggleTheme: () => {},
+});
+
 function AdminAuthInner({ children }: { children: React.ReactNode }) {
   const qc = useQueryClient();
   const [hasToken, setHasToken] = useState(false);
@@ -68,11 +78,32 @@ function AdminAuthInner({ children }: { children: React.ReactNode }) {
 
 export function AdminProviders({ children }: { children: React.ReactNode }) {
   const [qc] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1 } } }));
+  const [theme, setTheme] = useState<"dark" | "light">("light");
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("ssnsnuc_admin_theme");
+    const resolved = saved === "dark" ? "dark" : "light";
+    setTheme(resolved);
+    document.documentElement.classList.toggle("dark", resolved === "dark");
+  }, []);
+
+  const toggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      window.localStorage.setItem("ssnsnuc_admin_theme", next);
+      document.documentElement.classList.toggle("dark", next === "dark");
+      return next;
+    });
+  };
+
   return (
     <QueryClientProvider client={qc}>
-      <AdminAuthInner>{children}</AdminAuthInner>
+      <ThemeContext.Provider value={{ theme, toggleTheme }}>
+        <AdminAuthInner>{children}</AdminAuthInner>
+      </ThemeContext.Provider>
     </QueryClientProvider>
   );
 }
 
 export const useAdminAuth = () => useContext(AdminAuthContext);
+export const useAdminTheme = () => useContext(ThemeContext);

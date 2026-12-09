@@ -6,35 +6,41 @@ export const brand = {
 };
 
 export const palette = {
-  dark: {
-    background: "#09090B",
-    surface: "#121217",
-    surfaceElevated: "#18181F",
-    border: "#27272F",
-    textPrimary: "#FAFAFA",
-    textSecondary: "#A1A1AA",
-    textMuted: "#71717A",
-    accentPrimary: "#6366F1", // Lakshya Electric Indigo
-    accentSecondary: "#F59E0B", // Instincts Spotlight Amber
-    success: "#10B981",
-    warning: "#F59E0B",
-    danger: "#EF4444",
-    info: "#38BDF8",
-  },
   light: {
-    background: "#FAFAFA",
+    background: "#F8F7FA",
     surface: "#FFFFFF",
-    surfaceElevated: "#F4F4F5",
-    border: "#E4E4E7",
-    textPrimary: "#09090B",
-    textSecondary: "#52525B",
-    textMuted: "#71717A",
-    accentPrimary: "#4F46E5",
-    accentSecondary: "#D97706",
+    surfaceElevated: "#F2EFF9",
+    border: "#E6E4EE",
+    textPrimary: "#111116",
+    textSecondary: "#5E5E6E",
+    textMuted: "#848494",
+    accentPrimary: "#6B3DF0", // District-inspired Royal Purple
+    accentHover: "#5A2EE0",
+    accentTint: "#F3EFFD",
+    accentSecondary: "#6B6B4F", // Warm Editorial Metadata
+    footerBg: "#1E1E24",
     success: "#059669",
     warning: "#D97706",
     danger: "#DC2626",
     info: "#0284C7",
+  },
+  dark: {
+    background: "#0B0B10",
+    surface: "#13131A",
+    surfaceElevated: "#1C1C26",
+    border: "#282834",
+    textPrimary: "#FAFAFC",
+    textSecondary: "#A4A4B8",
+    textMuted: "#747488",
+    accentPrimary: "#7C5CFF",
+    accentHover: "#6B3DF0",
+    accentTint: "#20193A",
+    accentSecondary: "#D9A441",
+    footerBg: "#111116",
+    success: "#10B981",
+    warning: "#F59E0B",
+    danger: "#EF4444",
+    info: "#38BDF8",
   },
 } as const;
 
@@ -42,7 +48,7 @@ export const radii = {
   sm: 8,
   md: 12,
   lg: 16,
-  xl: 22,
+  xl: 24,
   pill: 9999,
 } as const;
 

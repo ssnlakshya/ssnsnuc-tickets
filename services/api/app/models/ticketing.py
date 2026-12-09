@@ -7,11 +7,13 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -121,17 +123,47 @@ class Ticket(Base):
 
 class TicketCheckIn(Base):
     __tablename__ = "ticket_check_ins"
+    __table_args__ = (
+        Index(
+            "uq_active_checkin_slot",
+            "ticket_id",
+            "event_id",
+            "entry_slot",
+            unique=True,
+            postgresql_where=text("is_reversed = false"),
+            sqlite_where=text("is_reversed = 0"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     ticket_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False, index=True)
     checkpoint_id: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("event_checkpoints.id", ondelete="SET NULL"), nullable=True, index=True)
     event_id: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True)
+    entry_slot: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     checked_in_by: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     scan_method: Mapped[str] = mapped_column(String(24), default="QR", nullable=False)  # QR, MANUAL_REF
     checked_in_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_reversed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    reversed_by: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reversed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reversal_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    idempotency_key: Mapped[Optional[str]] = mapped_column(String(128), unique=True, nullable=True)
 
     ticket: Mapped["Ticket"] = relationship(back_populates="check_ins")
+
+
+class CheckInAttemptLog(Base):
+    __tablename__ = "check_in_attempt_logs"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    event_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    ticket_id: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("tickets.id", ondelete="SET NULL"), nullable=True)
+    scanned_by: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    scan_method: Mapped[str] = mapped_column(String(24), default="QR", nullable=False)
+    outcome: Mapped[str] = mapped_column(String(48), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
 
 
 class WaitlistEntry(Base):

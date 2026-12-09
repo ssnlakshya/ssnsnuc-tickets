@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import AppError, NotFoundError
+from app.core.rbac_constants import LEGACY_ROLE_MAPPING, OFFICIAL_ROLES
 from app.dependencies.auth import require_permission
 from app.models.identity import InstitutionalEmailDomain, Role, User, UserRoleAssignment
 from app.models.operations import AuditLog, FeatureFlag, SystemPolicy
@@ -21,7 +22,7 @@ from app.schemas.auth import (
 from app.schemas.common import MessageResponse, PaginatedResponse
 from app.services import auth_service
 from app.services.audit_service import record_audit_log
-from app.services.rbac_service import assign_role_to_user
+from app.services.rbac_service import assign_role_to_user, revoke_role_assignment_record
 
 router = APIRouter(prefix="/admin", tags=["Administration & RBAC"])
 
@@ -57,6 +58,10 @@ async def assign_role(
     actor: User = Depends(require_permission("role:assign")),
     db: AsyncSession = Depends(get_db),
 ):
+    canonical = LEGACY_ROLE_MAPPING.get(payload.role_name.strip().upper(), payload.role_name.strip().upper())
+    if canonical not in OFFICIAL_ROLES:
+        raise AppError("INVALID_ROLE", f"Role must be one of {list(OFFICIAL_ROLES.keys())}.")
+
     target = (await db.execute(select(User).where(User.id == payload.user_id))).scalar_one_or_none()
     if not target:
         raise NotFoundError("Target user not found.")
@@ -64,7 +69,7 @@ async def assign_role(
     assignment = await assign_role_to_user(
         db,
         user_id=payload.user_id,
-        role_name=payload.role_name,
+        role_name=canonical,
         assigned_by=actor.id,
         organization_id=payload.organization_id,
         event_id=payload.event_id,
@@ -80,7 +85,7 @@ async def assign_role(
         event_id=payload.event_id,
         after_json={
             "target_user_id": str(payload.user_id),
-            "role_name": payload.role_name,
+            "role_name": canonical,
         },
     )
     await db.commit()
@@ -106,7 +111,7 @@ async def revoke_role_assignment(
     ).scalar_one_or_none()
     if not assignment:
         raise NotFoundError("Role assignment not found.")
-    assignment.is_active = False
+    await revoke_role_assignment_record(db, assignment, revoked_by=actor.id)
     await record_audit_log(
         db,
         action="ROLE_REVOKED",

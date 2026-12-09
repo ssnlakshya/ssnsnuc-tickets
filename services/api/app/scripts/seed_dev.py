@@ -5,12 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session_factory
 from app.core.rbac_constants import (
-    ALL_ROLES,
-    ROLE_CHECKIN_VOLUNTEER,
-    ROLE_CLUB_ADMIN,
-    ROLE_FESTIVAL_ADMIN,
-    ROLE_FINANCE_TEAM,
-    ROLE_LAKSHYA_TECH,
+    OFFICIAL_ROLES,
+    ROLE_ADMIN,
+    ROLE_CLUB_MEMBER,
     ROLE_PERMISSIONS_MAP,
     ROLE_STUDENT,
     ROLE_SUPER_ADMIN,
@@ -38,7 +35,7 @@ from app.models.identity import (
     UserProfile,
 )
 from app.models.operations import FeatureFlag, SystemPolicy
-from app.models.organization import Organization, OrganizationMember, OrganizationSetting
+from app.models.organization import EventStaffAssignment, Organization, OrganizationMember, OrganizationSetting
 from app.services.merchant_service import get_active_merchant_config
 from app.services.rbac_service import assign_role_to_user
 
@@ -54,7 +51,7 @@ async def seed_rbac_and_policies(db: AsyncSession) -> None:
             await db.flush()
         perm_by_code[code] = existing
 
-    for role_name, desc in ALL_ROLES.items():
+    for role_name, desc in OFFICIAL_ROLES.items():
         role = (await db.execute(select(Role).where(Role.name == role_name))).scalar_one_or_none()
         if not role:
             role = Role(name=role_name, description=desc, is_system=True)
@@ -102,13 +99,14 @@ async def seed_rbac_and_policies(db: AsyncSession) -> None:
 
 async def seed_dev_users(db: AsyncSession) -> dict[str, User]:
     dev_accounts = [
-        ("superadmin@ssn.edu.in", "LakshyaAdmin@2026!", "SSN Lakshya Super Admin", "SSN", [ROLE_SUPER_ADMIN]),
-        ("finance@ssn.edu.in", "FinanceTeam@2026!", "Lakshya Finance Officer", "SSN", [ROLE_FINANCE_TEAM]),
-        ("tech@ssn.edu.in", "LakshyaTech@2026!", "Lakshya Tech Lead", "SSN", [ROLE_LAKSHYA_TECH]),
-        ("clubadmin@ssn.edu.in", "ClubAdmin@2026!", "ACM Club President", "SSN", [ROLE_STUDENT]),
-        ("snucclub@snuchennai.edu.in", "ClubAdmin@2026!", "SNUC Coding President", "SNUC", [ROLE_STUDENT]),
-        ("festival@ssn.edu.in", "FestivalAdmin@2026!", "Instincts Convener", "SSN", [ROLE_FESTIVAL_ADMIN, ROLE_STUDENT]),
-        ("volunteer@snuchennai.edu.in", "Volunteer@2026!", "Check-in Volunteer", "SNUC", [ROLE_CHECKIN_VOLUNTEER, ROLE_STUDENT]),
+        ("superadmin@ssn.edu.in", "LakshyaAdmin@2026!", "SSN Lakshya Super Admin", "SSN", [ROLE_SUPER_ADMIN, ROLE_STUDENT]),
+        ("finance@ssn.edu.in", "FinanceTeam@2026!", "Lakshya Finance Lead (Super Admin)", "SSN", [ROLE_SUPER_ADMIN]),
+        ("tech@ssn.edu.in", "LakshyaTech@2026!", "Lakshya Tech Lead (Super Admin)", "SSN", [ROLE_SUPER_ADMIN]),
+        ("clubadmin@ssn.edu.in", "ClubAdmin@2026!", "ACM Club Head", "SSN", [ROLE_STUDENT]),
+        ("snucclub@snuchennai.edu.in", "ClubAdmin@2026!", "SNUC Coding Club Head", "SNUC", [ROLE_STUDENT]),
+        ("festival@ssn.edu.in", "FestivalAdmin@2026!", "Instincts Governance Lead", "SSN", [ROLE_SUPER_ADMIN, ROLE_STUDENT]),
+        ("volunteer@snuchennai.edu.in", "Volunteer@2026!", "Rohan Check-in Member", "SNUC", [ROLE_STUDENT]),
+        ("multimember@ssn.edu.in", "Member@2026!", "Ananya Multi-Club Member", "SSN", [ROLE_STUDENT]),
         ("student@ssn.edu.in", "Student@2026!", "Aarav Krishnan", "SSN", [ROLE_STUDENT]),
         ("snucstudent@snuchennai.edu.in", "Student@2026!", "Diya Menon", "SNUC", [ROLE_STUDENT]),
     ]
@@ -196,14 +194,25 @@ async def seed_dev_ecosystem(db: AsyncSession, users_by_email: dict[str, User]) 
         db.add(OrganizationSetting(organization_id=o.id, default_contact_email=o.contact_email))
         orgs[slug] = o
 
-    # Assign scoped Club Admin roles so organization isolation is real
+    # Assign scoped ADMIN (Club Head) roles so organization isolation is enforced
     club_admin = users_by_email["clubadmin@ssn.edu.in"]
     snuc_admin = users_by_email["snucclub@snuchennai.edu.in"]
-    await assign_role_to_user(db, user_id=club_admin.id, role_name=ROLE_CLUB_ADMIN, assigned_by=None, organization_id=orgs["ssn-acm"].id)
-    db.add(OrganizationMember(organization_id=orgs["ssn-acm"].id, user_id=club_admin.id, role_title="President"))
+    await assign_role_to_user(db, user_id=club_admin.id, role_name=ROLE_ADMIN, assigned_by=None, organization_id=orgs["ssn-acm"].id)
+    db.add(OrganizationMember(organization_id=orgs["ssn-acm"].id, user_id=club_admin.id, role_title="Club Head"))
 
-    await assign_role_to_user(db, user_id=snuc_admin.id, role_name=ROLE_CLUB_ADMIN, assigned_by=None, organization_id=orgs["snuc-coding"].id)
-    db.add(OrganizationMember(organization_id=orgs["snuc-coding"].id, user_id=snuc_admin.id, role_title="President"))
+    await assign_role_to_user(db, user_id=snuc_admin.id, role_name=ROLE_ADMIN, assigned_by=None, organization_id=orgs["snuc-coding"].id)
+    db.add(OrganizationMember(organization_id=orgs["snuc-coding"].id, user_id=snuc_admin.id, role_title="Club Head"))
+
+    # Assign scoped CLUB_MEMBER roles (multi-role Student + Club Member across clubs)
+    vol = users_by_email["volunteer@snuchennai.edu.in"]
+    multi = users_by_email["multimember@ssn.edu.in"]
+    await assign_role_to_user(db, user_id=vol.id, role_name=ROLE_CLUB_MEMBER, assigned_by=None, organization_id=orgs["snuc-coding"].id)
+    db.add(OrganizationMember(organization_id=orgs["snuc-coding"].id, user_id=vol.id, role_title="Club Member"))
+
+    await assign_role_to_user(db, user_id=multi.id, role_name=ROLE_CLUB_MEMBER, assigned_by=None, organization_id=orgs["ssn-acm"].id)
+    db.add(OrganizationMember(organization_id=orgs["ssn-acm"].id, user_id=multi.id, role_title="Club Member"))
+    await assign_role_to_user(db, user_id=multi.id, role_name=ROLE_CLUB_MEMBER, assigned_by=None, organization_id=orgs["ssn-music"].id)
+    db.add(OrganizationMember(organization_id=orgs["ssn-music"].id, user_id=multi.id, role_title="Club Member"))
 
     # Instincts Festival
     now = datetime.now(timezone.utc)
@@ -332,6 +341,26 @@ async def seed_dev_ecosystem(db: AsyncSession, users_by_email: dict[str, User]) 
         cp = EventCheckpoint(event_id=ev.id, festival_id=ev.festival_id, name="Main Entry Gate")
         db.add(cp)
         await db.flush()
+        if item["slug"] == "snuc-hacksprint-24h":
+            db.add(
+                EventStaffAssignment(
+                    organization_id=ev.organization_id,
+                    event_id=ev.id,
+                    user_id=users_by_email["volunteer@snuchennai.edu.in"].id,
+                    can_scan=True,
+                    assigned_by=users_by_email["snucclub@snuchennai.edu.in"].id,
+                )
+            )
+        if item["slug"] in {"build-with-fastapi-ai-agents", "instincts-pro-night-resonance"}:
+            db.add(
+                EventStaffAssignment(
+                    organization_id=ev.organization_id,
+                    event_id=ev.id,
+                    user_id=users_by_email["multimember@ssn.edu.in"].id,
+                    can_scan=True,
+                    assigned_by=users_by_email["superadmin@ssn.edu.in"].id,
+                )
+            )
         db.add(EventFaq(event_id=ev.id, question="Do I need a printed ticket?", answer="No! Present your digital QR ticket on Student Web or Mobile app."))
 
         form = EventRegistrationForm(event_id=ev.id, version=1, is_active=True)

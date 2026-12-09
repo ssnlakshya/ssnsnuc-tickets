@@ -51,7 +51,20 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM_EMAIL: str = "noreply@ssnsnuc.local"
     SMTP_FROM_NAME: str = "SSN SNUC Tickets"
+    SMTP_ENABLED: bool = True
     SMTP_USE_TLS: bool = False
+    SMTP_USE_SSL: bool = False
+
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
+
+    OTP_EXPIRY_SECONDS: int = 300
+    OTP_RESEND_COOLDOWN_SECONDS: int = 60
+    OTP_MAX_ATTEMPTS: int = 5
+
+    STUDENT_WEB_URL: str = "http://localhost:3000"
+    ADMIN_WEB_URL: str = "http://localhost:3001"
 
     UNPAID_RESERVATION_MINUTES: int = 15
     VERIFICATION_OVERDUE_HOURS: int = 24

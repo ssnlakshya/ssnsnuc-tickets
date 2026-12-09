@@ -1,22 +1,31 @@
-ROLE_STUDENT = "STUDENT"
-ROLE_CLUB_ADMIN = "CLUB_ADMIN"
-ROLE_EVENT_COORDINATOR = "EVENT_COORDINATOR"
-ROLE_CHECKIN_VOLUNTEER = "CHECKIN_VOLUNTEER"
-ROLE_FINANCE_TEAM = "FINANCE_TEAM"
-ROLE_LAKSHYA_TECH = "LAKSHYA_TECH"
-ROLE_FESTIVAL_ADMIN = "FESTIVAL_ADMIN"
 ROLE_SUPER_ADMIN = "SUPER_ADMIN"
+ROLE_ADMIN = "ADMIN"
+ROLE_CLUB_MEMBER = "CLUB_MEMBER"
+ROLE_STUDENT = "STUDENT"
 
-ALL_ROLES = {
-    ROLE_STUDENT: "Default student or external attendee account",
-    ROLE_CLUB_ADMIN: "Manages assigned club profile, events, ticket types, and coordinators",
-    ROLE_EVENT_COORDINATOR: "Manages assigned event details, registrations, and volunteers",
-    ROLE_CHECKIN_VOLUNTEER: "Scans and validates QR tickets at assigned event checkpoints",
-    ROLE_FINANCE_TEAM: "Uploads bank CSVs, reconciles transactions, approves/rejects payments, processes refunds",
-    ROLE_LAKSHYA_TECH: "Monitors platform health, system configs, operational issues, and audit logs",
-    ROLE_FESTIVAL_ADMIN: "Manages festivals (e.g., Instincts), festival passes, schedules, and analytics",
-    ROLE_SUPER_ADMIN: "Full platform administration, approvals, merchant configuration, and policies",
+OFFICIAL_ROLES = {
+    ROLE_SUPER_ADMIN: "Platform governance, centralized UPI merchant config, bank CSV reconciliation, payment approvals, refunds, event approvals, and festivals",
+    ROLE_ADMIN: "Organization-scoped Club Head managing club profile, events, ticket tiers, registrations, Club Members, and event operations",
+    ROLE_CLUB_MEMBER: "Event-scoped operational member authorized for QR ticket scanning and limited attendance views",
+    ROLE_STUDENT: "Default consumer attendee account for event discovery, bookings, digital passes, and profile management",
 }
+
+# Safe mapping from legacy 8-role names to the 4 official business-facing roles
+LEGACY_ROLE_MAPPING = {
+    "SUPER_ADMIN": ROLE_SUPER_ADMIN,
+    "FINANCE_TEAM": ROLE_SUPER_ADMIN,
+    "LAKSHYA_TECH": ROLE_SUPER_ADMIN,
+    "FESTIVAL_ADMIN": ROLE_SUPER_ADMIN,
+    "ADMIN": ROLE_ADMIN,
+    "CLUB_ADMIN": ROLE_ADMIN,
+    "EVENT_COORDINATOR": ROLE_ADMIN,
+    "CLUB_MEMBER": ROLE_CLUB_MEMBER,
+    "CHECKIN_VOLUNTEER": ROLE_CLUB_MEMBER,
+    "STUDENT": ROLE_STUDENT,
+}
+
+# Backwards-compatible aliases if referenced by internal helpers
+ALL_ROLES = OFFICIAL_ROLES
 
 ROLE_PERMISSIONS_MAP = {
     ROLE_STUDENT: [
@@ -25,75 +34,42 @@ ROLE_PERMISSIONS_MAP = {
         "booking:view_own",
         "ticket:view_own",
     ],
-    ROLE_CLUB_ADMIN: [
+    ROLE_CLUB_MEMBER: [
+        "event:discover",
+        "ticket:checkin",
+        "checkin:stats",
+    ],
+    ROLE_ADMIN: [
         "org:manage",
+        "member:manage",
         "event:create",
         "event:edit",
         "event:submit",
         "ticket:manage",
-        "coordinator:assign",
-        "volunteer:assign",
+        "staff:assign",
         "attendee:view",
+        "ticket:checkin",
+        "checkin:stats",
+        "checkin:correct",
         "analytics:view_org",
         "export:attendees",
         "finance:view_org_summary",
     ],
-    ROLE_EVENT_COORDINATOR: [
-        "event:edit",
-        "ticket:manage",
-        "volunteer:assign",
-        "attendee:view",
-        "checkin:stats",
-        "export:attendees",
-    ],
-    ROLE_CHECKIN_VOLUNTEER: [
-        "ticket:checkin",
-        "checkin:stats",
-    ],
-    ROLE_FINANCE_TEAM: [
-        "payment:view_queue",
-        "payment:csv_import",
-        "payment:reconcile",
-        "payment:verify",
-        "refund:process",
-        "export:finance",
-        "audit:view",
-        "analytics:view_finance",
-    ],
-    ROLE_LAKSHYA_TECH: [
-        "system:health",
-        "user:manage",
-        "role:assign",
-        "policy:manage",
-        "audit:view",
-        "analytics:view_system",
-    ],
-    ROLE_FESTIVAL_ADMIN: [
-        "festival:manage",
-        "event:create",
-        "event:edit",
-        "event:submit",
-        "ticket:manage",
-        "coordinator:assign",
-        "volunteer:assign",
-        "attendee:view",
-        "analytics:view_festival",
-        "export:attendees",
-    ],
     ROLE_SUPER_ADMIN: [
         "org:manage",
         "org:approve",
+        "member:manage",
         "event:create",
         "event:edit",
         "event:submit",
         "event:approve",
         "festival:manage",
         "ticket:manage",
-        "coordinator:assign",
-        "volunteer:assign",
+        "staff:assign",
         "attendee:view",
         "ticket:checkin",
         "checkin:stats",
+        "checkin:correct",
         "payment:view_queue",
         "payment:csv_import",
         "payment:reconcile",

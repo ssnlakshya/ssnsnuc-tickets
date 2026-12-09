@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, NotFoundError
-from app.core.rbac_constants import ROLE_CLUB_ADMIN
+from app.core.rbac_constants import ROLE_ADMIN
 from app.models.identity import User
 from app.models.organization import Organization, OrganizationMember, OrganizationSetting
 from app.schemas.events import OrganizationCreate, OrganizationSummaryResponse, OrganizationUpdate
@@ -110,7 +110,7 @@ async def assign_club_admin(db: AsyncSession, org_id: UUID, user_id: UUID, actor
     await assign_role_to_user(
         db,
         user_id=user_id,
-        role_name=ROLE_CLUB_ADMIN,
+        role_name=ROLE_ADMIN,
         assigned_by=actor.id,
         organization_id=org_id,
     )
@@ -123,7 +123,10 @@ async def assign_club_admin(db: AsyncSession, org_id: UUID, user_id: UUID, actor
         )
     ).scalar_one_or_none()
     if not member:
-        db.add(OrganizationMember(organization_id=org_id, user_id=user_id, role_title="Club Admin"))
+        db.add(OrganizationMember(organization_id=org_id, user_id=user_id, role_title="Club Head", assigned_by=actor.id))
+    else:
+        member.is_active = True
+        member.role_title = "Club Head"
     await db.commit()
 
 
