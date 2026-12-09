@@ -41,17 +41,23 @@ def send_email_sync(
         msg.add_alternative(body_html, subtype="html")
 
     try:
+        is_local_relay = settings.SMTP_HOST.strip().lower() in {"localhost", "127.0.0.1", "mailpit"}
         if settings.SMTP_USE_SSL:
             with smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=8) as server:
+                server.ehlo()
                 if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
-                    server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+                    if server.has_extn("auth") or not is_local_relay:
+                        server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
                 server.send_message(msg)
         else:
             with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=8) as server:
+                server.ehlo()
                 if settings.SMTP_USE_TLS:
                     server.starttls()
+                    server.ehlo()
                 if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
-                    server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+                    if server.has_extn("auth") or not is_local_relay:
+                        server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
                 server.send_message(msg)
         return True, None
     except Exception as exc:
