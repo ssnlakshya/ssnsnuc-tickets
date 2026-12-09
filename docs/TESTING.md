@@ -1,31 +1,22 @@
 # Testing Strategy & Verification Matrix — SSN SNUC Tickets
 
 ## 1. Test Layers
-1. **Backend Unit & Integration Tests (`services/api/tests/`)**: Pytest + `httpx.AsyncClient` against PostgreSQL (testing real row locks, `CHECK` constraints, partial unique indexes, and transactions).
-2. **Payment & Reconciliation Adversarial Suite**: Explicitly covers all 27 required scenarios in Master Prompt Section 26.
-3. **Web Frontend Checks**: TypeScript `tsc --noEmit`, ESLint, Next.js production build, and live browser E2E verification (Student Web responsive desktop/mobile + Admin/Finance Portal).
-4. **Mobile App Checks**: TypeScript strict `tsc --noEmit`, Jest unit/navigation tests, and Expo bundle/emulator checks.
+1. **Backend Unit & Integration Tests (`services/api/tests/`)**: Pytest + `httpx.AsyncClient` testing auth, HMAC OTP challenges, single-use registration authorizations, 4-role RBAC & Club Member scoping, Google OAuth PKCE/reauth, atomic free bookings, all 27 payment & CSV reconciliation scenarios, and Phase 5 atomic QR check-in.
+2. **Unified Web Frontend Checks (`apps/web/`)**: TypeScript `tsc --noEmit` across all workspaces and Next.js production build (`npm run build:web`).
+3. **Development SMTP Verification**: `python -m app.scripts.verify_smtp --to <recipient>` to confirm real SMTP TLS/SSL delivery in dev.
+4. **Live Stack Route & API Verification**: End-to-end checks against PostgreSQL + FastAPI (`:8000`) + unified Next.js (`:3000`).
 
 ---
 
 ## 2. Running Tests
 
-```bash
+```powershell
 # Backend Pytest
-cd services/api
-pytest -v
+cd services\api
+.\.venv\Scripts\pytest.exe -v
 
-# Typecheck & lint across JS/TS workspaces
+# Typecheck & unified web build
+cd ..\..
 npm run typecheck
 npm run build:web
 ```
-
----
-
-## 3. Acceptance Coverage Checklist (Section 26)
-- [ ] Auth: Register, OTP verify, login, invalid credentials, token rotation & reuse revocation, logout, RBAC enforcement.
-- [ ] Events: Create, submit approval, approve/reject, publish, search/filter, org isolation.
-- [ ] Bookings: Free booking, paid reservation, 15m expiry, concurrent overselling prevention, cancellation.
-- [ ] Payments (27 scenarios): UPI intent, callback with UTR, callback partial status, callback no UTR, cancel, failure, duplicate callback, malformed payload, delayed callback, late post-expiry callback, CSV upload, invalid CSV, missing columns, duplicate CSV, duplicate bank txn, exact UTR match, amount mismatch, ambiguous same-amount, missing txn ref, unmatched txn, manual match, rejection, approval, duplicate approval, single bank txn for two bookings prevention, late payment handling, refund workflow.
-- [ ] Tickets & Check-in: Mint only after approval, idempotent minting, QR validation, invalid QR, duplicate check-in, concurrent check-in, festival entitlements.
-- [ ] Frontends: Student web responsiveness, mobile nav, checkout, pending states, My Tickets, Finance CSV workbench, Admin permissions.

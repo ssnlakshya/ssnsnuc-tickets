@@ -2,13 +2,14 @@
 
 ## Status Overview
 - **Phase 0 (Architecture, Schema & Planning):** Completed
-- **Phase 1 (Foundation — Monorepo, Docker, FastAPI, Auth, RBAC, Web & Mobile Shells):** Completed
+- **Phase 1 (Foundation — Monorepo, Docker, FastAPI, Auth, RBAC):** Completed
 - **Phase 2 (Event Ecosystem):** Completed
 - **Phase 3 (Free Ticketing):** Completed
 - **Phase 4 (Centralized UPI Payment & CSV Reconciliation):** Completed
-- **Phase 5 (Event Operations & QR Check-in):** Pending
+- **Phase 5 (Event Operations & QR Check-in):** Completed
+- **Critical Revision (Unified Website `apps/web`, Gmail SMTP OTP, 4-Role Provisioning & Cookie/CSRF Sessions):** Completed (automated backend + build + SMTP verified; live browser E2E pending quota/Docker)
 - **Phase 6 (Instincts & Festival Management):** Pending
-- **Phase 7 (Production Readiness & Verification):** Pending
+- **Phase 7 (Production Readiness & Final Browser Verification):** Pending
 
 ---
 
@@ -16,36 +17,41 @@
 - **Implemented**: Authored architecture, database schema, implementation plan, security, payment workflow, CSV reconciliation, API documentation, deployment, testing, and agent guidelines.
 
 ## Phase 1 — Foundation
-- **Implemented**: Monorepo workspaces, Docker Compose, FastAPI auth + Argon2id + rotating refresh tokens + scoped RBAC + audit logs, Student Web, Admin Web, and Mobile shells.
-- **Tests Executed**: `pytest -v` (3 passed), `npm run typecheck` (6/6 workspaces passed).
+- **Implemented**: Monorepo workspaces, Docker Compose, FastAPI auth + Argon2id + rotating refresh tokens + scoped RBAC + audit logs.
 
 ## Phase 2 — Event Ecosystem
-- **Implemented**:
-  - Organizations & club isolation (`organizations.py`, `organization_service.py`), Festivals & Days (`festival.py`), Events & Ticket Inventory invariants (`event.py`, `event_service.py`, `events.py`), magic-byte image uploads (`uploads.py`), enriched `seed_dev.py`.
-  - Student Web: `EventCard`, Explore feed with mobile carousels & desktop grids, debounced Search & multi-facet Filters, Event Detail with sticky ticket tier card & mobile CTA bar, Saved Events, and Club Public page.
-  - Admin Web: Responsive `AdminShell` drawer/sidebar, Organizations management (`apps/admin-web/src/app/organizations/page.tsx`), and Events Builder + Approval Queue (`apps/admin-web/src/app/events/page.tsx`) with mobile card view and desktop table.
-  - Removed standalone `apps/mobile` Expo workspace per user request; both Next.js web apps provide responsive smartphone, tablet, laptop, and desktop experiences.
-  - Phase README: `readme/phase-2-event-ecosystem.md`.
-- **Tests Executed**:
-  - `services/api/.venv/Scripts/pytest.exe -v`: **4 passed** (`test_phase1_auth_rbac.py` + `test_phase2_events.py`).
-  - `npm run typecheck`: **6/6 workspaces passed**.
-  - `npm run build:web`: **Student Web & Admin Web Next.js production builds succeeded**.
-- **Known Limitations**: Docker Compose infrastructure running on Postgres port `5433`; Phase 3+ UIs integrated incrementally.
+- **Implemented**: Organizations & club isolation, Festivals & Days, Events & Ticket Inventory invariants, magic-byte image uploads, Explore/Search/Event Detail/Saved/Clubs UIs.
 
 ## Phase 3 — Free Ticketing
-- **Implemented**:
-  - Models & migration `06a9b866b23e_phase_3_ticketing.py`: `bookings`, `booking_items`, `booking_attendees`, `tickets`, `ticket_check_ins`, `waitlist_entries`.
-  - Services & Routes: `booking_service.py` (row-locked + atomic conditional inventory updates, idempotency, eligibility, form validation, team checks, cancellation release, waitlist), `ticket_service.py` (opaque SHA-256 + sealed QR tokens, ReportLab PDF rendering), `bookings.py`, `passes.py`.
-  - Student Web: `src/app/events/[slug]/book/page.tsx` and `src/app/tickets/page.tsx` (QR passes + PDF download + Booking History + cancellation).
-  - Phase README: `readme/phase-3-free-ticketing.md`.
-- **Tests Executed**:
-  - `services/api/.venv/Scripts/pytest.exe -v`: **6 passed** (including concurrency overselling test).
+- **Implemented**: Row-locked + atomic conditional inventory booking engine, opaque SHA-256 + sealed QR tokens, ReportLab PDF passes, My Tickets & cancellation.
 
 ## Phase 4 — Centralized UPI Payment & CSV Reconciliation
-- **Implemented**:
-  - Models & migration `866555e09bbb_phase_4_payments_reconciliation.py`: `merchant_configurations`, `payment_attempts`, `payment_callback_events`, `bank_import_batches`, `bank_import_rows`, `merchant_transactions`, `payment_reconciliation_records`, `payment_verifications`, `refunds` with partial unique anti-double-spend indexes.
-  - Services & Routes: `merchant_service.py` (re-auth protected), `payment_service.py` (UPI Intent URI, defensive callback handling, reservation expiry), `reconciliation.py` (Pandas CSV preview/confirm, `Decimal` paise normalization, layered matching), `verification_service.py` (review locks, manual match, Finance approve/reject, refunds), `payments.py`, `finance.py`.
-  - Web UIs: Student `/bookings/[id]/pay`, Admin `/merchant` & `/finance`.
-  - Phase README: `readme/phase-4-upi-and-csv-reconciliation.md`.
-- **Tests Executed**:
-  - `services/api/.venv/Scripts/pytest.exe -v`: **8 passed** (including all 27 payment & CSV reconciliation test scenarios).
+- **Implemented**: Centralized SSN Lakshya merchant configuration, UPI Intent URI, defensive callback handling, reservation expiry, Pandas CSV preview/confirm, Finance review locks, approvals/rejections, and refunds.
+
+## Phase 5 — Event Operations & QR Check-In
+- **Implemented**: Atomic check-in validation (`SELECT ... FOR UPDATE` + `uq_active_checkin_slot`), `/api/v1/operations/*`, audited check-in reversal, CSV export, and browser QR scanner (`html5-qrcode`).
+
+## Critical Architectural Revision — Unified Website, Gmail SMTP OTP & Provisioning
+- **Unified Frontend Consolidation (`apps/web`)**:
+  - Consolidated `apps/student-web` and `apps/admin-web` into a single Next.js App Router application (`apps/web`, port `3000`) and removed both redundant frontend workspaces and `concurrently` dual-server setup.
+  - Implemented role-scoped layouts via `SiteShell` and `WorkspaceShell`: Public/Student (`/`), Club Member Operations (`/operations`, `/operations/events/[id]`, `/operations/events/[id]/scan`, `/operations/activity`), Club Admin (`/admin`, `/admin/club`, `/admin/events`, `/admin/members`, `/admin/reports`), and Super Admin (`/super-admin`, `/super-admin/clubs`, `/super-admin/users`, `/super-admin/events`, `/super-admin/reconciliation`, `/super-admin/merchant`, `/super-admin/festivals`, `/super-admin/audit-logs`, `/super-admin/settings`).
+  - Replaced `localStorage` token storage with HttpOnly session cookies (`credentials: "include"`) and automatic `X-CSRF-Token` double-submit header (`packages/api-client`, `apps/web/src/lib/api.ts`, `apps/web/src/components/providers.tsx`).
+- **SMTP Configuration & Email Automation (`services/api/app/services/email_service.py`, `email_templates.py`, `app/scripts/verify_smtp.py`)**:
+  - Configured Gmail SMTP (`smtp.gmail.com:587`, `STARTTLS`) in `.env` (without exposing credentials in docs or logs) with timeouts, controlled retries, error sanitization, and `send_priority_email_async` for immediate OTP dispatch.
+  - Updated branded HTML + plain-text templates for 6-digit OTP verification and Club Member assignment notifications, plus event staff assignment/revocation and Club Admin provisioning/reset notifications.
+- **Database Migration & Auth/Provisioning (`alembic/versions/8b1e03f7732f_revised_auth_challenges_and_provisioning.py`)**:
+  - Added `users.username`, `users.is_institutionally_verified`, `users.must_change_password`, `email_verification_challenges` (keyed `HMAC-SHA256` OTPs, IP + email hourly rate limiting), and `registration_authorizations` (single-use registration token).
+  - Implemented 3-step student registration (`/auth/register/request-otp`, `/register/verify-otp`, `/register/complete`, `/register/resend-otp`) ensuring no user record is created before OTP verification + completion.
+  - Updated `/auth/login` (email or username), `/auth/change-password`, enriched `/auth/me` (`memberships`, `workspaces`), `app.scripts.provision_super_admin`, and `/api/v1/super-admin/clubs*` provisioning endpoints.
+  - Regenerated `packages/shared-types/openapi.json` and updated `packages/shared-types/src/index.ts`.
+- **Tests & Verification Executed**:
+  - `services/api/.venv/Scripts/python.exe -m app.scripts.verify_smtp --to <configured-test-recipient>`: **Passed** (live email delivered via `smtp.gmail.com:587`).
+  - `services/api/.venv/Scripts/alembic.exe upgrade head`: **Passed** (`3deb252bd6f0 -> 8b1e03f7732f`).
+  - `services/api/.venv/Scripts/pytest.exe -v`: **14 passed, 0 failed** (covers Phases 1–5, Milestones 1–2, and `test_revised_auth_provisioning.py`).
+  - `npm run typecheck`: **4/4 workspaces passed** (`@ssnsnuc/web`, `@ssnsnuc/api-client`, `@ssnsnuc/design-tokens`, `@ssnsnuc/shared-types`).
+  - `npm run build:web`: **Passed** (`@ssnsnuc/web` production build compiled 40+ routes cleanly).
+  - Live SSR route check against `next dev`: **30/30 routes returned HTTP 200** during route verification.
+- **Known Limitations / Remaining Verification**:
+  - Interactive Chromium browser automation (`browser` subagent) failed to start due to `RESOURCE_EXHAUSTED (429)` quota; live PostgreSQL API portion of `verify_live_stack.py` could not complete after the host server restart stopped Docker Desktop.
+  - Google OAuth live external redirect was not verified against Google servers (no `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` configured in `.env`).
+  - `npm run lint` in `apps/web` requires ESLint configuration/devDependency setup (Next.js production `next build` performs type & lint validation).

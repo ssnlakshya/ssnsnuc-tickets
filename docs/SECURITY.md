@@ -1,36 +1,28 @@
 # Security Architecture & Threat Mitigations — SSN SNUC Tickets
 
 ## 1. Authentication & Session Security
-- **Password Hashing**: Argon2id via `argon2-cffi` with strong memory/time parameters.
-- **JWT Access Tokens**: Short-lived (15 minutes default) signed tokens carrying `sub`, `jti`, `iat`, `exp`, and session ID. Permissions are resolved/checked against live user suspension and scoped role assignments on the backend.
-- **Refresh Token Rotation**: Opaque 256-bit random tokens hashed with SHA-256 before persistence in `refresh_tokens`. Every refresh rotates the token within a `family_id`. Reuse of an already-rotated token triggers immediate revocation of the entire token family (theft detection).
-- **Email Verification & Password Reset**: 6-digit OTP stored as a salted SHA-256 hash in `email_verification_codes`, 10-minute TTL, max 5 failed attempts before invalidation.
-- **Session Revocation**: Supports single-session logout and "Logout from all devices" (`revoked_at` across all user refresh families).
+- **Password Hashing**: Argon2id via `argon2-cffi` (`time_cost=3`, `memory_cost=65536`, `parallelism=4`).
+- **Unified Sessions (HttpOnly Cookies + CSRF + Bearer)**:
+  - Access tokens (`15m` default) and refresh tokens (`14d` default) are issued as `HttpOnly`, `SameSite=Lax` cookies (`Secure=true` in production) for browser clients, alongside Bearer token support for API clients.
+  - Cookie-authenticated state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) enforce double-submit CSRF validation (`X-CSRF-Token` header matching the `ssnsnuc_csrf_token` cookie).
+  - Rotating refresh tokens are stored hashed (`SHA-256`) in `refresh_tokens` with `family_id` theft detection: reusing a rotated token revokes the entire session family.
+- **Pre-Account Gmail OTP Verification**:
+  - Public registration runs across 3 backend-controlled steps: `/auth/register/request-otp` -> `/auth/register/verify-otp` -> `/auth/register/complete`.
+  - No `users` record is created until OTP verification succeeds and `register/complete` atomically consumes a single-use `registration_authorizations` token inside a `SELECT ... FOR UPDATE` transaction.
+  - OTPs are generated with `secrets.randbelow` (preserving leading zeroes), stored strictly as keyed `HMAC-SHA256` digests in `email_verification_challenges` (never plaintext), capped at `OTP_MAX_ATTEMPTS=5`, rate-limited per email and IP, and expire in `OTP_EXPIRY_SECONDS=300`.
+  - Gmail OTP verification sets `is_email_verified=True` while leaving `is_institutionally_verified=False` unless the domain matches an active `InstitutionalEmailDomain`.
 
-## 2. Authorization & Organization Isolation
-- Public registration strictly assigns `STUDENT` role only. Privileged roles (`CLUB_ADMIN`, `EVENT_COORDINATOR`, `CHECKIN_VOLUNTEER`, `FINANCE_TEAM`, `LAKSHYA_TECH`, `FESTIVAL_ADMIN`, `SUPER_ADMIN`) can only be granted by authorized administrators and are recorded in `audit_logs`.
-- Every protected FastAPI route uses declarative RBAC dependencies validating:
-  1. Account is active, email-verified (where required), and not suspended.
-  2. User holds the required permission in the global scope OR matching `organization_id` / `event_id` / `festival_id` scope.
-- Club admins and coordinators are strictly isolated to organizations/events they are assigned to.
+## 2. Four-Role Authorization & Account Provisioning
+- **Exactly Four Business Roles**: `SUPER_ADMIN`, `ADMIN`, `CLUB_MEMBER`, `STUDENT`.
+- **Public Registration Lock**: Public registration (`/auth/register/complete` and Google OAuth new users) strictly assigns `STUDENT` only.
+- **Super Admin Provisioning**: Predefined via `app.scripts.provision_super_admin` without hardcoded source passwords.
+- **Club Admin Provisioning**: Created exclusively by `SUPER_ADMIN` under `/super-admin/clubs`, supporting official club emails or usernames, temporary passwords with mandatory first-login password change (`must_change_password=True`), and instant session revocation on credential reset or deactivation.
+- **Club Member & Event-Specific Scanning**:
+  - Club Heads add registered students by Gmail without ever knowing or resetting the student's password.
+  - `CLUB_MEMBER` permissions are scoped to `organization_id`, and QR scanning requires an active per-event `EventStaffAssignment`. Revoking membership or event staff assignment rejects subsequent check-ins immediately while keeping the student's personal account and passes intact.
+- **Google OAuth Safeguards**: Validates `iss`, `aud`, `exp`, `email_verified`, signed JWT `state`, and PKCE (`S256`). Privileged accounts (`ADMIN`, `CLUB_MEMBER`, `SUPER_ADMIN`) are never auto-linked by email match alone and require explicit password confirmation (`/auth/google/link`).
 
-## 3. Financial & Payment Fraud Prevention
-- **Centralized Merchant Lock**: Only `SUPER_ADMIN` (with explicit password re-authentication via `X-Reauth-Password` / reauth challenge) can update `merchant_configurations`. Clubs cannot set UPI IDs or payment QRs.
-- **Untrusted Callbacks**: Client-submitted UPI deep-link callbacks are recorded in `payment_callback_events` for audit/matching hints only. No client callback, client status string, or CSV suggestion can confirm a paid booking.
-- **Database-Level Anti-Double-Spend**:
-  - Partial unique index prevents one `merchant_transaction_id` from ever backing more than one `APPROVED` row in `payment_verifications`.
-  - Partial unique index prevents one `booking_id` from ever receiving more than one `APPROVED` verification.
-  - Normalized UTR uniqueness on `merchant_transactions` rejects duplicate UTR uploads across CSV batches.
-- **Concurrency Review Lock**: Finance officers acquire a timed review lock (`review_locked_by`, `review_lock_expires_at`) inside `FOR UPDATE` transactions so two reviewers cannot simultaneously decide on the same payment.
-
-## 4. QR Ticket & Check-In Security
-- QR codes contain only an opaque URL-safe cryptographic token (`secrets.token_urlsafe(32)`), never PII, booking amounts, or sequential IDs.
-- Only SHA-256 hashes (`qr_token_hash`) are stored in `tickets`.
-- Tickets are minted **only** when a booking reaches `CONFIRMED`.
-
-## 5. Input, File Upload & Infrastructure Security
-- **SQL Injection**: Parameterized SQLAlchemy 2.0 ORM queries only; zero raw string SQL interpolation.
-- **CSV Formula Injection**: Exported CSVs sanitize leading `=`, `+`, `-`, `@`, `\t`, `\r` characters. Uploaded CSVs are parsed safely with Pandas (`dtype=str` during raw ingestion) with strict file size/row limits.
-- **File Uploads**: Validated by content size (max 5 MB posters, 10 MB CSVs), extension allowlist, and magic-byte inspection before writing to MinIO/S3. Exceptional payment evidence (if ever uploaded) is stored in a private bucket/prefix accessible only via Finance-authorized signed URLs.
-- **CORS & Headers**: Strict origin allowlists via environment config; rate limiting on login, OTP, booking creation, and callback endpoints.
-- **Secrets Management**: `.env` excluded from git; `.env.example` contains only safe non-secret placeholders; development merchant UPI ID is explicitly tagged `ENVIRONMENT=DEVELOPMENT` and blocked in production mode unless verified.
+## 3. Financial, Check-In & Secret Security
+- **Centralized Merchant Lock**: Only `SUPER_ADMIN` with `X-Reauth-Password` can modify `merchant_configurations`. Client UPI callbacks never confirm paid bookings; only explicit Finance verification backed by a `CREDIT` `merchant_transaction` mints paid QR tickets.
+- **Opaque QR & Atomic Check-In**: QR payloads carry cryptographic opaque tokens (hashed with SHA-256 in DB); concurrent scans are serialized with `SELECT ... FOR UPDATE` and partial unique index `uq_active_checkin_slot`.
+- **SMTP Credential Protection**: Credentials live exclusively in backend `.env` (gitignored), are never passed to `NEXT_PUBLIC_*`, are sanitized from error messages, and are never printed in logs or API responses.

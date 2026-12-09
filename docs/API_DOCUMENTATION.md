@@ -2,7 +2,7 @@
 
 **Base URL:** `/api/v1`  
 **Interactive OpenAPI Docs:** `/docs` (Swagger UI), `/redoc` (ReDoc), `/openapi.json`  
-**Auth Scheme:** `Authorization: Bearer <access_token>` (JWT)  
+**Auth Scheme:** Unified HttpOnly session cookies (`ssnsnuc_access_token`, `ssnsnuc_refresh_token` + `X-CSRF-Token` double-submit header on cookie-authenticated mutations) and `Authorization: Bearer <access_token>` (JWT).  
 **Money Unit:** Integer paise (`*_paise`) across all request and response payloads.
 
 ---
@@ -12,19 +12,18 @@
 | Prefix | Domain | Key Capabilities |
 | --- | --- | --- |
 | `/health` | Operations | `/health/live`, `/health/ready` (checks PostgreSQL, Redis, MinIO) |
-| `/api/v1/auth` | Identity & Auth | Register, verify OTP, resend OTP, login, refresh rotation, logout, logout-all, forgot/reset password, `/me` |
-| `/api/v1/users` | Profiles & Admin Users | Profile update, saved events, admin user listing, suspension, role assignment |
-| `/api/v1/organizations` | Clubs & Orgs | Public club pages, club admin/coordinator management, org verification |
-| `/api/v1/events` | Events & Discovery | Explore sections, paginated search/filters, event details, CRUD, approval workflow, media/FAQs/forms |
-| `/api/v1/festivals` | Festivals & Instincts | Festival landing, days, passes, combo entitlements, checkpoints, analytics |
-| `/api/v1/tickets` | Ticket Categories & Inventory | Category CRUD, live inventory breakdown |
+| `/api/v1/auth` | Identity & Auth | 3-step Gmail OTP registration (`/register/request-otp`, `/register/verify-otp`, `/register/complete`, `/register/resend-otp`), unified email/username `/login`, `/refresh`, `/logout`, `/logout-all`, `/forgot-password`, `/reset-password`, `/change-password`, `/google`, `/google/callback`, `/google/link`, enriched `/me` |
+| `/api/v1/users` | Profiles & Saved | Profile view/update, saved events |
+| `/api/v1/admin` | Platform Governance | User list, role assignment/revocation, user suspension, institutional email domains, audit logs, policies, feature flags |
+| `/api/v1/super-admin` | Club Provisioning | Create clubs (`POST /super-admin/clubs`), list clubs + admin accounts (`GET /super-admin/clubs`), provision Club Admin accounts (`POST /super-admin/clubs/{id}/accounts`), update/deactivate (`PATCH`), reset access & revoke sessions (`POST .../reset-access`), revoke user sessions |
+| `/api/v1/organizations` | Clubs & Members | Public club pages, organization-scoped member list/add/invite/revoke (`GET/POST/DELETE /organizations/{id}/members`), invitation acceptance |
+| `/api/v1/events` | Events & Discovery | Explore sections, paginated search/filters, event details, CRUD, approval workflow, event staff assignment (`GET/POST/DELETE /events/{id}/staff`), save/unsave |
+| `/api/v1/operations` | Club Operations & Check-In | Assigned events (`/operations/assigned-events`), live summary (`/operations/events/{id}/summary`), atomic QR & manual check-in (`/operations/events/{id}/check-in`), my scan activity, audited check-in reversal, CSV export |
 | `/api/v1/bookings` | Booking Engine | Free booking, paid booking initiation, waitlist, booking history, cancellation, team details |
-| `/api/v1/payments` | Centralized UPI | Merchant config (public summary + re-auth admin update), attempt initiation, callback capture, retry |
-| `/api/v1/finance` | Finance & CSV Reconciliation | CSV preview/confirm, batch history, merchant transactions, candidate matches, review lock, approve/reject, refunds, reports |
-| `/api/v1/passes` | Digital Tickets | My tickets, ticket detail, PDF download, QR payload |
-| `/api/v1/checkin` | Event Operations | Assigned events/checkpoints, QR validate & check-in, manual ref lookup, live attendance stats |
+| `/api/v1/payments` | Centralized UPI | Merchant config (public summary + re-auth admin update), attempt initiation, defensive callback capture, retry |
+| `/api/v1/finance` | Finance & CSV Reconciliation | CSV preview/confirm, merchant transactions, verification queue, explicit approve/reject, refunds, summary |
+| `/api/v1/passes` | Digital Tickets | My tickets, ticket detail, PDF download |
 | `/api/v1/notifications` | Notifications | In-app notification inbox, mark read |
-| `/api/v1/analytics` | Analytics & Exports | Super Admin, Club, Festival dashboards; authorized CSV exports |
 
 ---
 
@@ -53,6 +52,7 @@ Paginated endpoints return:
 
 ---
 
-## 3. Idempotency & Concurrency Headers
-- `Idempotency-Key`: Supported on booking creation (`POST /api/v1/bookings/free`, `POST /api/v1/bookings/paid`) and payment approvals.
+## 3. Idempotency, CSRF & Concurrency Headers
+- `X-CSRF-Token`: Required on state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) when authenticated via HttpOnly cookies (must match the `ssnsnuc_csrf_token` cookie).
+- `Idempotency-Key`: Supported on booking creation (`POST /api/v1/bookings/free`, `POST /api/v1/bookings/paid`) and check-in requests.
 - `X-Reauth-Password`: Required when modifying centralized `merchant_configurations`.
