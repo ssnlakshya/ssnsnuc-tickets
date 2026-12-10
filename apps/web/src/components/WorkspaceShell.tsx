@@ -37,11 +37,12 @@ interface NavLinkItem {
 
 const SUPER_ADMIN_LINKS: NavLinkItem[] = [
   { href: "/super-admin", label: "Overview", icon: LayoutDashboard },
+  { href: "/super-admin/payments", label: "Payment Verification", icon: CreditCard },
+  { href: "/super-admin/reconciliation", label: "CSV & Refunds", icon: FileSpreadsheet },
   { href: "/super-admin/clubs", label: "Clubs & Accounts", icon: Building2 },
   { href: "/super-admin/users", label: "Users & Roles", icon: Users },
   { href: "/super-admin/events", label: "Events & Approvals", icon: CalendarDays },
-  { href: "/super-admin/reconciliation", label: "Payments & CSV", icon: FileSpreadsheet },
-  { href: "/super-admin/merchant", label: "Central Merchant", icon: CreditCard },
+  { href: "/super-admin/merchant", label: "Central Merchant", icon: Shield },
   { href: "/super-admin/festivals", label: "Festivals", icon: Sparkles },
   { href: "/super-admin/audit-logs", label: "Audit Logs", icon: ScrollText },
   { href: "/super-admin/settings", label: "Settings", icon: Settings },

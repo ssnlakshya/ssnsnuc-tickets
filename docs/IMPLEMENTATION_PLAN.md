@@ -28,6 +28,13 @@
 - Branded HTML + plain-text templates for OTP verification, Club Member assignment, invitations, event staff assignment/revocation, and Club Admin provisioning/reset.
 - Profile dropdown and `/operations` workspace switching with one-click return to Student Experience (`/`).
 
+### Refinement, District UI/UX & Manual UPI Payment Verification Cycle
+- Extended `@ssnsnuc/design-tokens` (`typography`, `fontWeights`, `shadows`, `componentSizes`, `breakpoints`, `motion`, `zIndex`, `statusStyles`) and integrated `Plus Jakarta Sans` + `JetBrains Mono` via `next/font/google`.
+- Built shared UI primitives (`ToastProvider`, `StatusBadge`, `Skeletons`, `FeaturedCarousel`), password toggles on `/login` + `/register`, conditional Google OAuth button rendering via `/api/v1/auth/providers`, and 5-tab `/tickets` filtering.
+- Added Alembic migration `c4d9a21f6e3b_manual_upi_verification_fields` extending `payment_attempts`, `merchant_transactions` (`source` `CSV`/`MANUAL`, nullable `import_batch_id`), and `payment_verifications`.
+- Implemented `/api/v1/bookings/{id}/payments/submit-utr`, `/status`, `/history`, strict QR/PDF ticket activation guards in `/passes/*`, and `/api/v1/super-admin/payments*` (paginated search/filters, manual verification without CSV, `ON_HOLD`/correction workflow, batch approve).
+- Documented system guides inside `readme/`.
+
 ---
 
 ## Remaining Work

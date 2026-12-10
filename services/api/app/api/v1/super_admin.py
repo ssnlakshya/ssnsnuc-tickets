@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +11,13 @@ from app.core.database import get_db
 from app.dependencies.auth import require_permission
 from app.models.identity import RefreshToken, User
 from app.schemas.common import MessageResponse
-from app.services import super_admin_service
+from app.schemas.payments import (
+    BatchApproveRequest,
+    FinanceApproveRequest,
+    FinanceHoldRequest,
+    FinanceRejectRequest,
+)
+from app.services import super_admin_service, verification_service
 from app.services.audit_service import record_audit_log
 
 router = APIRouter(prefix="/super-admin", tags=["Super Admin & Club Provisioning"])
@@ -158,3 +164,111 @@ async def revoke_user_sessions(
     )
     await db.commit()
     return MessageResponse(message="All active sessions for this user have been revoked.")
+
+
+@router.get("/payments/summary")
+async def get_super_admin_payment_summary(
+    date_from: Optional[date] = Query(default=None),
+    date_to: Optional[date] = Query(default=None),
+    _: User = Depends(require_permission("payment:view_queue")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await verification_service.get_finance_summary(db, date_from=date_from, date_to=date_to)
+
+
+@router.get("/payments")
+async def list_super_admin_payments(
+    q: Optional[str] = Query(default=None),
+    event_id: Optional[UUID] = Query(default=None),
+    organization_id: Optional[UUID] = Query(default=None),
+    status: Optional[str] = Query(default=None),
+    date_from: Optional[date] = Query(default=None),
+    date_to: Optional[date] = Query(default=None),
+    duplicate_only: bool = Query(default=False),
+    overdue_only: bool = Query(default=False),
+    sort: Literal["oldest_pending", "newest"] = Query(default="oldest_pending"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _: User = Depends(require_permission("payment:view_queue")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await verification_service.list_payments_paginated(
+        db,
+        q=q,
+        event_id=event_id,
+        organization_id=organization_id,
+        status_filter=status,
+        date_from=date_from,
+        date_to=date_to,
+        duplicate_only=duplicate_only,
+        overdue_only=overdue_only,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/payments/{payment_id}")
+async def get_super_admin_payment_detail(
+    payment_id: UUID,
+    _: User = Depends(require_permission("payment:view_queue")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await verification_service.get_payment_detail(db, payment_id)
+
+
+@router.post("/payments/batch-approve")
+async def batch_approve_super_admin_payments(
+    payload: BatchApproveRequest,
+    reviewer: User = Depends(require_permission("payment:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await verification_service.batch_approve_payments(
+        db, payload.items, payload.internal_notes, reviewer
+    )
+
+
+@router.post("/payments/{payment_id}/approve")
+async def approve_super_admin_payment(
+    payment_id: UUID,
+    payload: FinanceApproveRequest,
+    reviewer: User = Depends(require_permission("payment:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await verification_service.approve_payment(
+        db,
+        payment_id,
+        payload.merchant_transaction_id,
+        payload.internal_notes,
+        reviewer,
+        confirmed_bank_utr=payload.confirmed_bank_utr,
+        confirmed_amount_paise=payload.confirmed_amount_paise,
+        transaction_date=payload.transaction_date,
+        transaction_timestamp=payload.transaction_timestamp,
+        verification_evidence_ref=payload.verification_evidence_ref,
+        confirm_bank_record_checked=payload.confirm_bank_record_checked,
+    )
+
+
+@router.post("/payments/{payment_id}/reject")
+async def reject_super_admin_payment(
+    payment_id: UUID,
+    payload: FinanceRejectRequest,
+    reviewer: User = Depends(require_permission("payment:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await verification_service.reject_payment(
+        db, payment_id, payload.reason, payload.allow_resubmission, payload.internal_notes, reviewer
+    )
+
+
+@router.post("/payments/{payment_id}/hold")
+async def hold_super_admin_payment(
+    payment_id: UUID,
+    payload: FinanceHoldRequest,
+    reviewer: User = Depends(require_permission("payment:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await verification_service.hold_payment(
+        db, payment_id, payload.reason, payload.allow_utr_correction, payload.internal_notes, reviewer
+    )

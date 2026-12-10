@@ -12,9 +12,11 @@ from app.models.identity import User
 from app.models.payment import BankImportBatch, MerchantTransaction, Refund
 from app.models.ticketing import Booking
 from app.schemas.payments import (
+    BatchApproveRequest,
     CsvBatchPreviewResponse,
     CsvColumnMapping,
     FinanceApproveRequest,
+    FinanceHoldRequest,
     FinanceQueueItemResponse,
     FinanceRejectRequest,
     ManualMatchRequest,
@@ -164,7 +166,17 @@ async def approve_payment(
     db: AsyncSession = Depends(get_db),
 ):
     return await verification_service.approve_payment(
-        db, attempt_id, payload.merchant_transaction_id, payload.internal_notes, reviewer
+        db,
+        attempt_id,
+        payload.merchant_transaction_id,
+        payload.internal_notes,
+        reviewer,
+        confirmed_bank_utr=payload.confirmed_bank_utr,
+        confirmed_amount_paise=payload.confirmed_amount_paise,
+        transaction_date=payload.transaction_date,
+        transaction_timestamp=payload.transaction_timestamp,
+        verification_evidence_ref=payload.verification_evidence_ref,
+        confirm_bank_record_checked=payload.confirm_bank_record_checked,
     )
 
 
@@ -177,6 +189,29 @@ async def reject_payment(
 ):
     return await verification_service.reject_payment(
         db, attempt_id, payload.reason, payload.allow_resubmission, payload.internal_notes, reviewer
+    )
+
+
+@router.post("/verifications/{attempt_id}/hold")
+async def hold_payment(
+    attempt_id: UUID,
+    payload: FinanceHoldRequest,
+    reviewer: User = Depends(require_permission("payment:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await verification_service.hold_payment(
+        db, attempt_id, payload.reason, payload.allow_utr_correction, payload.internal_notes, reviewer
+    )
+
+
+@router.post("/verifications/batch-approve")
+async def batch_approve_payments(
+    payload: BatchApproveRequest,
+    reviewer: User = Depends(require_permission("payment:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await verification_service.batch_approve_payments(
+        db, payload.items, payload.internal_notes, reviewer
     )
 
 

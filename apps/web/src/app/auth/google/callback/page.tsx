@@ -28,10 +28,11 @@ function CallbackInner() {
 
   const code = params.get("code");
   const state = params.get("state");
+  const missingParamsError = !code || !state ? "Missing OAuth code or state parameters." : null;
+  const displayError = error || missingParamsError;
 
   useEffect(() => {
     if (!code || !state) {
-      setError("Missing OAuth code or state parameters.");
       return;
     }
     let active = true;
@@ -118,10 +119,10 @@ function CallbackInner() {
   return (
     <div className="mx-auto max-w-md py-16 text-center">
       <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-8 shadow-sm">
-        {error ? (
+        {displayError ? (
           <>
             <h1 className="text-lg font-black text-red-500">Google Sign-In Error</h1>
-            <p className="mt-2 text-sm text-[var(--text-secondary)]">{error}</p>
+            <p className="mt-2 text-sm text-[var(--text-secondary)]">{displayError}</p>
             <Link href="/login" className="mt-5 inline-block rounded-full bg-[#6b3df0] px-6 py-2.5 text-xs font-bold text-white">
               Back to Login
             </Link>

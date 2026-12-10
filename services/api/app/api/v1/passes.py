@@ -42,7 +42,13 @@ async def list_my_passes(
         .order_by(Ticket.issued_at.desc())
     )
     tickets = list((await db.execute(stmt)).scalars().all())
-    return [to_ticket_pass_response(t, include_qr=True) for t in tickets]
+    return [
+        to_ticket_pass_response(
+            t,
+            include_qr=(bool(t.booking) and t.booking.status == "CONFIRMED" and t.status in {"ACTIVE", "USED"}),
+        )
+        for t in tickets
+    ]
 
 
 @router.get("/{ticket_id}", response_model=TicketPassResponse)
@@ -58,7 +64,8 @@ async def get_pass(
         raise NotFoundError("Ticket not found.")
     if ticket.booking.user_id != current_user.id:
         raise ForbiddenError("You can only access your own digital passes.")
-    return to_ticket_pass_response(ticket, include_qr=True)
+    include_qr = bool(ticket.booking) and ticket.booking.status == "CONFIRMED" and ticket.status in {"ACTIVE", "USED"}
+    return to_ticket_pass_response(ticket, include_qr=include_qr)
 
 
 @router.get("/{ticket_id}/pdf")
@@ -74,6 +81,11 @@ async def download_pass_pdf(
         raise NotFoundError("Ticket not found.")
     if ticket.booking.user_id != current_user.id:
         raise ForbiddenError("You can only download your own ticket PDF.")
+    if not ticket.booking or ticket.booking.status != "CONFIRMED" or ticket.status not in {"ACTIVE", "USED"}:
+        raise ForbiddenError(
+            "Admission ticket PDF is only available after payment verification and confirmation.",
+            code="TICKET_NOT_ACTIVATED",
+        )
 
     pass_data = to_ticket_pass_response(ticket, include_qr=True)
     pdf_bytes = render_ticket_pdf(pass_data)

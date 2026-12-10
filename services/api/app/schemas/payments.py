@@ -50,8 +50,55 @@ class PaymentAttemptResponse(BaseModel):
     callback_received: bool
     callback_status: Optional[str] = None
     returned_utr_normalized: Optional[str] = None
+    submitted_utr_raw: Optional[str] = None
+    submitted_utr_normalized: Optional[str] = None
+    acknowledged_by_student: bool = False
+    verification_deadline_at: Optional[datetime] = None
+    hold_reason: Optional[str] = None
+    is_late_payment: bool = False
+    utr_submission_count: int = 0
+    duplicate_utr_flagged: bool = False
     submitted_at: Optional[datetime] = None
     created_at: datetime
+
+
+class SubmitUtrRequest(BaseModel):
+    utr: str = Field(min_length=6, max_length=64)
+    acknowledged: bool = False
+    source_app: Optional[str] = Field(default=None, max_length=80)
+
+
+class SubmitUtrResponse(BaseModel):
+    attempt_id: UUID
+    booking_id: UUID
+    booking_reference: str
+    booking_status: str
+    payment_status: str
+    submitted_utr_normalized: str
+    expected_amount_paise: int
+    submitted_at: datetime
+    verification_deadline_at: Optional[datetime] = None
+    is_late_payment: bool = False
+    duplicate_utr_flagged: bool = False
+    message: str
+
+
+class BookingPaymentStatusResponse(BaseModel):
+    booking_id: UUID
+    booking_reference: str
+    booking_status: str
+    event_id: Optional[UUID] = None
+    event_title: Optional[str] = None
+    expected_amount_paise: int
+    reservation_expires_at: Optional[datetime] = None
+    active_attempt: Optional[PaymentAttemptResponse] = None
+    latest_decision: Optional[str] = None
+    latest_rejection_reason: Optional[str] = None
+    latest_hold_reason: Optional[str] = None
+    tickets_available: bool = False
+    can_submit_utr: bool = False
+    can_correct_utr: bool = False
+    terminal: bool = False
 
 
 class UpiCallbackRequest(BaseModel):
@@ -94,7 +141,9 @@ class CsvBatchPreviewResponse(BaseModel):
 
 class MerchantTransactionResponse(BaseModel):
     id: UUID
-    import_batch_id: UUID
+    import_batch_id: Optional[UUID] = None
+    source: str = "CSV"
+    verification_evidence_ref: Optional[str] = None
     transaction_date: date
     transaction_timestamp: Optional[datetime] = None
     direction: str
@@ -125,14 +174,24 @@ class FinanceQueueItemResponse(BaseModel):
     booking_id: UUID
     booking_reference: str
     booking_status: str
+    event_id: Optional[UUID] = None
     student_name: str
     student_email: str
     event_title: str
     organization_name: str
+    ticket_quantity: int = 1
     expected_amount_paise: int
     callback_received: bool
     callback_status: Optional[str] = None
     returned_utr_normalized: Optional[str] = None
+    submitted_utr_raw: Optional[str] = None
+    submitted_utr_normalized: Optional[str] = None
+    acknowledged_by_student: bool = False
+    is_late_payment: bool = False
+    duplicate_utr_flagged: bool = False
+    hold_reason: Optional[str] = None
+    utr_submission_count: int = 0
+    verification_deadline_at: Optional[datetime] = None
     submitted_at: Optional[datetime] = None
     created_at: datetime
     is_overdue: bool
@@ -141,13 +200,35 @@ class FinanceQueueItemResponse(BaseModel):
 
 
 class FinanceApproveRequest(BaseModel):
-    merchant_transaction_id: UUID
+    merchant_transaction_id: Optional[UUID] = None
+    confirmed_bank_utr: Optional[str] = Field(default=None, min_length=6, max_length=64)
+    confirmed_amount_paise: Optional[int] = Field(default=None, gt=0)
+    transaction_date: Optional[date] = None
+    transaction_timestamp: Optional[datetime] = None
+    verification_evidence_ref: Optional[str] = Field(default=None, max_length=255)
+    confirm_bank_record_checked: bool = False
     internal_notes: Optional[str] = Field(default=None, max_length=1000)
 
 
 class FinanceRejectRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
     allow_resubmission: bool = False
+    internal_notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class FinanceHoldRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+    allow_utr_correction: bool = True
+    internal_notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class BatchApproveItem(BaseModel):
+    attempt_id: UUID
+    merchant_transaction_id: UUID
+
+
+class BatchApproveRequest(BaseModel):
+    items: List[BatchApproveItem] = Field(min_length=1, max_length=100)
     internal_notes: Optional[str] = Field(default=None, max_length=1000)
 
 

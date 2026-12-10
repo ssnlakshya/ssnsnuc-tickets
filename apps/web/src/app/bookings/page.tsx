@@ -7,6 +7,7 @@ import { formatPaiseToInr } from "@ssnsnuc/api-client";
 import type { BookingSummary } from "@ssnsnuc/shared-types";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 
 export default function BookingsPage() {
   const { user } = useAuth();
@@ -64,15 +65,14 @@ export default function BookingsPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[#f3effd] px-3 py-1 text-xs font-bold text-[#6b3df0] dark:bg-[#20193a] dark:text-[#b49eff]">
-                  {b.status}
-                </span>
-                {b.status === "PENDING_PAYMENT" && (
+                <StatusBadge status={b.payment_attempt?.status === "ON_HOLD" ? "ON_HOLD" : b.status} />
+                {b.booking_type === "PAID" && (b.status === "PENDING_PAYMENT" || b.status === "PENDING_VERIFICATION") && (
                   <Link
                     href={`/bookings/${b.id}/pay`}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#6b3df0] px-4 py-1.5 text-xs font-bold text-white"
+                    className="ui-btn inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-bold text-white"
                   >
-                    <CreditCard className="h-3.5 w-3.5" /> Pay Now
+                    <CreditCard className="h-3.5 w-3.5" />{" "}
+                    {b.status === "PENDING_PAYMENT" ? "Pay & Submit UTR" : "Payment Status"}
                   </Link>
                 )}
                 <Link

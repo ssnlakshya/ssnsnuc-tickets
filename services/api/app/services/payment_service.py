@@ -5,7 +5,7 @@ from typing import Optional
 from urllib.parse import quote
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,9 +15,22 @@ from app.core.security import sha256_hex
 from app.models.event import Event, TicketInventory, TicketType
 from app.models.identity import User
 from app.models.operations import SystemPolicy
-from app.models.payment import MerchantConfiguration, PaymentAttempt, PaymentCallbackEvent
+from app.models.payment import (
+    MerchantConfiguration,
+    MerchantTransaction,
+    PaymentAttempt,
+    PaymentCallbackEvent,
+    PaymentVerification,
+)
 from app.models.ticketing import Booking, BookingAttendee, BookingItem
-from app.schemas.payments import PaidBookingCreateRequest, PaymentAttemptResponse, UpiCallbackRequest
+from app.schemas.payments import (
+    BookingPaymentStatusResponse,
+    PaidBookingCreateRequest,
+    PaymentAttemptResponse,
+    SubmitUtrRequest,
+    SubmitUtrResponse,
+    UpiCallbackRequest,
+)
 from app.services.audit_service import record_audit_log
 from app.services.notification_service import enqueue_notification
 from app.services.booking_service import (
@@ -35,6 +48,31 @@ def normalize_utr(raw: Optional[str]) -> Optional[str]:
         return None
     cleaned = re.sub(r"[^A-Z0-9]", "", raw.strip().upper())
     return cleaned or None
+
+
+_VALID_RAW_UTR_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9\-_/]{4,62}[A-Za-z0-9]$")
+
+
+def validate_and_normalize_utr(raw: Optional[str]) -> tuple[str, str]:
+    """
+    Validate and normalize a student-submitted or bank UTR / UPI Reference ID as string.
+    Preserves leading zeroes and never casts to float/int.
+    """
+    if not raw or not isinstance(raw, str):
+        raise AppError("INVALID_UTR", "Enter a valid UPI Reference / UTR number.")
+    trimmed = raw.strip()
+    if len(trimmed) < 6 or len(trimmed) > 64 or not _VALID_RAW_UTR_PATTERN.match(trimmed):
+        raise AppError(
+            "INVALID_UTR",
+            "UTR / UPI Reference ID must be 6–64 alphanumeric characters (no spaces or special symbols).",
+        )
+    normalized = re.sub(r"[^A-Z0-9]", "", trimmed.upper())
+    if len(normalized) < 6 or len(normalized) > 48:
+        raise AppError(
+            "INVALID_UTR",
+            "Normalized UTR must contain between 6 and 48 alphanumeric characters.",
+        )
+    return trimmed, normalized
 
 
 def paise_to_upi_amount(paise: int) -> str:
@@ -77,6 +115,14 @@ def to_payment_attempt_response(attempt: PaymentAttempt) -> PaymentAttemptRespon
         callback_received=attempt.callback_received,
         callback_status=attempt.callback_status,
         returned_utr_normalized=attempt.returned_utr_normalized,
+        submitted_utr_raw=attempt.submitted_utr_raw,
+        submitted_utr_normalized=attempt.submitted_utr_normalized,
+        acknowledged_by_student=attempt.acknowledged_by_student,
+        verification_deadline_at=attempt.verification_deadline_at,
+        hold_reason=attempt.hold_reason,
+        is_late_payment=attempt.is_late_payment,
+        utr_submission_count=attempt.utr_submission_count,
+        duplicate_utr_flagged=attempt.duplicate_utr_flagged,
         submitted_at=attempt.submitted_at,
         created_at=attempt.created_at,
     )
@@ -643,3 +689,366 @@ async def expire_unpaid_reservations(db: AsyncSession) -> int:
     if count:
         await db.commit()
     return count
+
+
+async def submit_booking_utr(
+    db: AsyncSession,
+    booking_id: UUID,
+    payload: SubmitUtrRequest,
+    actor: User,
+) -> SubmitUtrResponse:
+    """
+    Explicit student UTR submission and correction workflow.
+    CRITICAL INVARIANT: Storing a UTR NEVER confirms a booking or mints admission tickets.
+    """
+    if not payload.acknowledged:
+        raise AppError(
+            "PAYMENT_ACKNOWLEDGEMENT_REQUIRED",
+            "Please confirm that you have completed the UPI transfer and entered the correct UTR.",
+        )
+
+    raw_utr, norm_utr = validate_and_normalize_utr(payload.utr)
+    now = datetime.now(timezone.utc)
+    settings = get_settings()
+
+    booking = (
+        await db.execute(
+            select(Booking)
+            .options(selectinload(Booking.items), selectinload(Booking.event))
+            .where(Booking.id == booking_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if not booking:
+        raise NotFoundError("Booking not found.")
+    if booking.user_id != actor.id:
+        raise ForbiddenError("You can only submit payment references for your own bookings.")
+    if booking.booking_type != "PAID":
+        raise AppError("FREE_BOOKING_NO_PAYMENT", "Free registrations do not require UPI payment.")
+    if booking.status in {"CONFIRMED", "CANCELLED", "REFUNDED", "REFUND_PENDING", "REJECTED"}:
+        raise ConflictError(
+            f"Cannot submit UTR for a booking in '{booking.status}' state.",
+            code="BOOKING_NOT_PAYABLE",
+        )
+
+    attempt = (
+        await db.execute(
+            select(PaymentAttempt)
+            .where(PaymentAttempt.booking_id == booking.id)
+            .order_by(PaymentAttempt.created_at.desc())
+            .with_for_update()
+        )
+    ).scalars().first()
+    if not attempt:
+        merchant = await get_active_merchant_config(db)
+        attempt = await _create_attempt_for_booking(db, booking, merchant)
+
+    is_correction = attempt.status in {"ON_HOLD", "RESUBMISSION_REQUIRED", "INFO_REQUESTED"}
+
+    # Idempotent replay if same UTR already submitted and booking is awaiting verification (and not flagged for correction)
+    if (
+        booking.status == "PENDING_VERIFICATION"
+        and not is_correction
+        and (attempt.submitted_utr_normalized == norm_utr)
+    ):
+        return SubmitUtrResponse(
+            attempt_id=attempt.id,
+            booking_id=booking.id,
+            booking_reference=booking.booking_reference,
+            booking_status=booking.status,
+            payment_status=attempt.status,
+            submitted_utr_normalized=norm_utr,
+            expected_amount_paise=attempt.expected_amount_paise,
+            submitted_at=attempt.submitted_at or now,
+            verification_deadline_at=attempt.verification_deadline_at,
+            is_late_payment=attempt.is_late_payment,
+            duplicate_utr_flagged=attempt.duplicate_utr_flagged,
+            message="Payment reference already submitted and queued for verification.",
+        )
+
+    if booking.status == "PENDING_VERIFICATION" and not is_correction:
+        raise ConflictError(
+            "A UTR has already been submitted for this booking and is pending Finance verification.",
+            code="UTR_ALREADY_SUBMITTED",
+        )
+
+    # Detect duplicate normalized UTR on any OTHER booking or already consumed MerchantTransaction
+    other_attempts = list(
+        (
+            await db.execute(
+                select(PaymentAttempt).where(
+                    PaymentAttempt.booking_id != booking.id,
+                    or_(
+                        PaymentAttempt.submitted_utr_normalized == norm_utr,
+                        PaymentAttempt.returned_utr_normalized == norm_utr,
+                    ),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    consumed_txn = (
+        await db.execute(
+            select(PaymentVerification)
+            .join(MerchantTransaction, PaymentVerification.merchant_transaction_id == MerchantTransaction.id)
+            .where(
+                PaymentVerification.decision == "APPROVED",
+                MerchantTransaction.normalized_utr == norm_utr,
+                PaymentVerification.booking_id != booking.id,
+            )
+        )
+    ).scalar_one_or_none()
+    has_duplicate = bool(other_attempts or consumed_txn)
+
+    if other_attempts:
+        for oa in other_attempts:
+            if not oa.duplicate_utr_flagged:
+                oa.duplicate_utr_flagged = True
+
+    is_late = booking.status == "EXPIRED" or (
+        booking.status == "PENDING_PAYMENT"
+        and booking.reservation_expires_at is not None
+        and _utc(booking.reservation_expires_at) < now
+    )
+
+    # Always append immutable submission/correction event into payment_callback_events
+    ev_seq = attempt.utr_submission_count + 1
+    idem_hash = sha256_hex(f"utr-submit|{attempt.id}|{norm_utr}|{ev_seq}|{now.isoformat()}")
+    db.add(
+        PaymentCallbackEvent(
+            payment_attempt_id=attempt.id,
+            attempt_reference_raw=attempt.attempt_reference,
+            idempotency_hash=idem_hash,
+            source_app=payload.source_app or "STUDENT_WEB_UTR",
+            client_status="LATE_UTR_SUBMITTED" if is_late else ("UTR_CORRECTED" if is_correction else "UTR_SUBMITTED"),
+            returned_txn_ref=raw_utr,
+            returned_txn_id=None,
+            raw_payload_json={
+                "utr_raw": raw_utr,
+                "utr_normalized": norm_utr,
+                "acknowledged": True,
+                "previous_utr": attempt.submitted_utr_normalized,
+                "submission_seq": ev_seq,
+                "is_late_payment": is_late,
+            },
+            processing_status="LATE_AFTER_EXPIRY" if is_late else ("UTR_CORRECTED" if is_correction else "PROCESSED"),
+        )
+    )
+
+    attempt.submitted_utr_raw = raw_utr
+    attempt.submitted_utr_normalized = norm_utr
+    attempt.returned_utr_raw = raw_utr
+    attempt.returned_utr_normalized = norm_utr
+    attempt.acknowledged_by_student = True
+    attempt.utr_submission_count = ev_seq
+    attempt.duplicate_utr_flagged = has_duplicate
+    attempt.submitted_at = attempt.submitted_at or now
+    attempt.callback_status = attempt.callback_status or "UTR_SUBMITTED"
+    attempt.hold_reason = None
+
+    event_title = booking.event.title if booking.event else "Event Pass"
+
+    if is_late:
+        attempt.is_late_payment = True
+        attempt.status = "UNMATCHED"
+        booking.status = "EXPIRED"
+        msg = (
+            "Your reservation window had expired before UTR submission. "
+            "Your reference has been recorded as a late-payment exception for Finance review."
+        )
+    else:
+        if booking.status == "PENDING_PAYMENT":
+            tt_ids = sorted({it.ticket_type_id for it in booking.items})
+            await db.execute(
+                select(TicketInventory)
+                .where(TicketInventory.ticket_type_id.in_(tt_ids))
+                .order_by(TicketInventory.ticket_type_id.asc())
+                .with_for_update()
+            )
+            for item in booking.items:
+                upd = await db.execute(
+                    update(TicketInventory)
+                    .where(
+                        TicketInventory.ticket_type_id == item.ticket_type_id,
+                        TicketInventory.reserved_count >= item.quantity,
+                    )
+                    .values(
+                        reserved_count=TicketInventory.reserved_count - item.quantity,
+                        pending_verification_count=TicketInventory.pending_verification_count + item.quantity,
+                    )
+                )
+                if upd.rowcount != 1:
+                    raise ConflictError("Unable to move reserved seats to verification hold.")
+            booking.status = "PENDING_VERIFICATION"
+
+        attempt.status = "UNDER_REVIEW" if has_duplicate else "AWAITING_RECONCILIATION"
+        attempt.verification_deadline_at = now + timedelta(hours=settings.VERIFICATION_OVERDUE_HOURS)
+        msg = (
+            "Payment submitted successfully. Our technical team will verify your payment against official bank records."
+        )
+
+    student = (await db.execute(select(User).where(User.id == actor.id))).scalar_one()
+    amount_display = f"₹{paise_to_upi_amount(booking.total_amount_paise)}"
+    await enqueue_notification(
+        db,
+        user_id=actor.id,
+        recipient_email=student.email,
+        event_type="PAYMENT_SUBMITTED",
+        template_id="PAYMENT_SUBMITTED",
+        title="Payment Submitted for Verification",
+        subject=f"Payment submitted — {event_title}",
+        body_paragraphs=[
+            "Your UPI transaction reference has been received and queued for verification by SSN Lakshya Finance.",
+            "Your admission ticket and QR pass will be activated as soon as our team verifies the credit in official bank records.",
+        ],
+        meta_rows=[
+            ("Event", event_title),
+            ("Booking Reference", booking.booking_reference),
+            ("Amount", amount_display),
+            ("Submitted UTR", norm_utr),
+            ("Status", "Late Payment Review" if is_late else "Pending Manual Verification"),
+        ],
+        cta_label="Check Booking Status",
+        cta_url=f"{settings.WEB_URL.rstrip('/')}/bookings/{booking.id}/pay",
+        dedup_key=f"payment_submitted:{attempt.id}:{ev_seq}",
+    )
+
+    await record_audit_log(
+        db,
+        action="PAYMENT_UTR_CORRECTED" if is_correction else "PAYMENT_UTR_SUBMITTED",
+        entity_type="payment_attempt",
+        entity_id=str(attempt.id),
+        actor_user_id=actor.id,
+        event_id=booking.event_id,
+        after_json={
+            "booking_reference": booking.booking_reference,
+            "submitted_utr_normalized": norm_utr,
+            "duplicate_utr_flagged": has_duplicate,
+            "is_late_payment": is_late,
+            "booking_status": booking.status,
+        },
+    )
+    await db.commit()
+    return SubmitUtrResponse(
+        attempt_id=attempt.id,
+        booking_id=booking.id,
+        booking_reference=booking.booking_reference,
+        booking_status=booking.status,
+        payment_status=attempt.status,
+        submitted_utr_normalized=norm_utr,
+        expected_amount_paise=attempt.expected_amount_paise,
+        submitted_at=attempt.submitted_at or now,
+        verification_deadline_at=attempt.verification_deadline_at,
+        is_late_payment=attempt.is_late_payment,
+        duplicate_utr_flagged=attempt.duplicate_utr_flagged,
+        message=msg,
+    )
+
+
+async def get_booking_payment_status(
+    db: AsyncSession,
+    booking_id: UUID,
+    actor: User,
+) -> BookingPaymentStatusResponse:
+    booking = (
+        await db.execute(
+            select(Booking).options(selectinload(Booking.event)).where(Booking.id == booking_id)
+        )
+    ).scalar_one_or_none()
+    if not booking:
+        raise NotFoundError("Booking not found.")
+    if booking.user_id != actor.id:
+        raise ForbiddenError("Access denied.")
+
+    attempt = (
+        await db.execute(
+            select(PaymentAttempt)
+            .where(PaymentAttempt.booking_id == booking.id)
+            .order_by(PaymentAttempt.created_at.desc())
+        )
+    ).scalars().first()
+
+    latest_verif = (
+        await db.execute(
+            select(PaymentVerification)
+            .where(PaymentVerification.booking_id == booking.id)
+            .order_by(PaymentVerification.decided_at.desc())
+        )
+    ).scalars().first()
+
+    is_on_hold_or_resubmit = bool(attempt and attempt.status in {"ON_HOLD", "RESUBMISSION_REQUIRED", "INFO_REQUESTED"})
+    can_submit = booking.status == "PENDING_PAYMENT" and booking.booking_type == "PAID"
+    can_correct = booking.status in {"PENDING_PAYMENT", "PENDING_VERIFICATION"} and is_on_hold_or_resubmit
+    terminal = booking.status in {"CONFIRMED", "CANCELLED", "REJECTED", "REFUNDED"}
+
+    return BookingPaymentStatusResponse(
+        booking_id=booking.id,
+        booking_reference=booking.booking_reference,
+        booking_status=booking.status,
+        event_id=booking.event_id,
+        event_title=booking.event.title if booking.event else "Campus Pass",
+        expected_amount_paise=booking.total_amount_paise,
+        reservation_expires_at=booking.reservation_expires_at,
+        active_attempt=to_payment_attempt_response(attempt) if attempt else None,
+        latest_decision=latest_verif.decision if latest_verif else None,
+        latest_rejection_reason=latest_verif.rejection_reason if latest_verif else None,
+        latest_hold_reason=attempt.hold_reason if attempt else None,
+        tickets_available=(booking.status == "CONFIRMED"),
+        can_submit_utr=can_submit,
+        can_correct_utr=can_correct,
+        terminal=terminal,
+    )
+
+
+async def list_booking_payment_history(
+    db: AsyncSession,
+    booking_id: UUID,
+    actor: User,
+) -> dict:
+    booking = (
+        await db.execute(select(Booking).where(Booking.id == booking_id))
+    ).scalar_one_or_none()
+    if not booking:
+        raise NotFoundError("Booking not found.")
+    if booking.user_id != actor.id:
+        raise ForbiddenError("Access denied.")
+
+    attempts = list(
+        (
+            await db.execute(
+                select(PaymentAttempt)
+                .where(PaymentAttempt.booking_id == booking.id)
+                .order_by(PaymentAttempt.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    verifs = list(
+        (
+            await db.execute(
+                select(PaymentVerification)
+                .where(PaymentVerification.booking_id == booking.id)
+                .order_by(PaymentVerification.decided_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {
+        "booking_id": str(booking.id),
+        "booking_reference": booking.booking_reference,
+        "booking_status": booking.status,
+        "attempts": [to_payment_attempt_response(a).model_dump() for a in attempts],
+        "decisions": [
+            {
+                "id": str(v.id),
+                "decision": v.decision,
+                "reason": v.rejection_reason,
+                "verification_source": v.verification_source,
+                "decided_at": v.decided_at.isoformat(),
+            }
+            for v in verifs
+        ],
+    }

@@ -63,6 +63,14 @@ class PaymentAttempt(Base):
     callback_status: Mapped[Optional[str]] = mapped_column(String(48), nullable=True)
     returned_utr_raw: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     returned_utr_normalized: Mapped[Optional[str]] = mapped_column(String(80), nullable=True, index=True)
+    submitted_utr_raw: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    submitted_utr_normalized: Mapped[Optional[str]] = mapped_column(String(80), nullable=True, index=True)
+    acknowledged_by_student: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    verification_deadline_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    hold_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_late_payment: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    utr_submission_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    duplicate_utr_flagged: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="INITIATED", nullable=False, index=True)
     review_locked_by: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     review_lock_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -126,7 +134,10 @@ class MerchantTransaction(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
-    import_batch_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("bank_import_batches.id", ondelete="RESTRICT"), nullable=False, index=True)
+    import_batch_id: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("bank_import_batches.id", ondelete="RESTRICT"), nullable=True, index=True)
+    source: Mapped[str] = mapped_column(String(24), default="CSV", nullable=False)
+    verification_evidence_ref: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_by: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     transaction_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     transaction_timestamp: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     direction: Mapped[str] = mapped_column(String(16), nullable=False)  # CREDIT, DEBIT
@@ -200,7 +211,9 @@ class PaymentVerification(Base):
     booking_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("bookings.id", ondelete="RESTRICT"), nullable=False, index=True)
     payment_attempt_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("payment_attempts.id", ondelete="RESTRICT"), nullable=False, index=True)
     merchant_transaction_id: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("merchant_transactions.id", ondelete="RESTRICT"), nullable=True, index=True)
-    decision: Mapped[str] = mapped_column(String(24), nullable=False)  # APPROVED, REJECTED, INFO_REQUESTED
+    decision: Mapped[str] = mapped_column(String(24), nullable=False)  # APPROVED, REJECTED, ON_HOLD, INFO_REQUESTED
+    verified_amount_paise: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    verification_source: Mapped[str] = mapped_column(String(32), default="CSV", nullable=False)
     rejection_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     internal_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     reviewer_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)

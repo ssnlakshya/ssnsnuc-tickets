@@ -7,6 +7,7 @@ import { Filter, Search as SearchIcon } from "lucide-react";
 import type { EventSummary, ExploreResponse, PaginatedResponse } from "@ssnsnuc/shared-types";
 import { api } from "@/lib/api";
 import { EventCard } from "@/components/EventCard";
+import { EventCardSkeleton } from "@/components/ui/Skeletons";
 
 function SearchContent() {
   const sp = useSearchParams();
@@ -53,9 +54,27 @@ function SearchContent() {
         <div>
           <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Discover Events</h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Filter across SSN &amp; SNUC clubs, fests, workshops, and free registrations.
+            {data ? `${data.total} event${data.total === 1 ? "" : "s"} matching current filters` : "Filter across SSN & SNUC clubs, fests, workshops, and free registrations."}
           </p>
         </div>
+        {(q || category || institution || isFree || dateRange || participation) && (
+          <button
+            type="button"
+            onClick={() => {
+              setQ("");
+              setDebouncedQ("");
+              setCategory("");
+              setInstitution("");
+              setIsFree("");
+              setDateRange("");
+              setParticipation("");
+              setPage(1);
+            }}
+            className="ui-btn self-start rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 text-xs font-bold hover:border-[var(--accent)]"
+          >
+            Clear Filters
+          </button>
+        )}
       </div>
 
       {/* Filter Bar */}
@@ -125,7 +144,7 @@ function SearchContent() {
       {isLoading ? (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-72 animate-pulse rounded-2xl bg-[var(--surface)]" />
+            <EventCardSkeleton key={n} />
           ))}
         </div>
       ) : data && data.items.length > 0 ? (

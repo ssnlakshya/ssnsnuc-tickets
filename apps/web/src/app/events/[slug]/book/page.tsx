@@ -133,8 +133,17 @@ export default function EventBookPage() {
         <ArrowLeft className="h-4 w-4" /> Back to {event.title}
       </Link>
 
-      <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8">
-        <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">{event.organization_name}</div>
+      <div className="ui-card rounded-3xl p-5 sm:p-8">
+        {/* Step Indicator */}
+        <ol className="mb-6 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+          <li className="rounded-full bg-[var(--accent)] px-3 py-1 text-white">1. Pass &amp; Quantity</li>
+          <li className="rounded-full bg-[var(--accent-tint)] px-3 py-1 text-[var(--accent)]">2. Attendee Info</li>
+          <li className="rounded-full border border-[var(--border)] px-3 py-1 text-[var(--text-secondary)]">
+            {isFreeSelection ? "3. Instant Confirmation" : "3. UPI Payment & UTR"}
+          </li>
+        </ol>
+
+        <div className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">{event.organization_name}</div>
         <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{event.title}</h1>
         <p className="mt-1 text-xs text-[var(--text-secondary)]">
           {new Date(event.start_at).toLocaleString("en-IN")} · {event.venue_name || "Campus Venue"}
@@ -309,14 +318,30 @@ export default function EventBookPage() {
           </div>
         )}
 
-        {/* Action */}
-        <div className="mt-8 border-t border-[var(--border)] pt-6">
+        {/* Summary + Action */}
+        <div className="mt-8 space-y-4 border-t border-[var(--border)] pt-6">
+          {activeTier && (
+            <div className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-sm">
+              <div>
+                <div className="font-bold">{activeTier.name} × {event.is_team_event ? 1 : quantity}</div>
+                <div className="text-xs text-[var(--text-secondary)]">
+                  {isFreeSelection
+                    ? "Free pass — QR ticket is issued immediately."
+                    : "Paid pass — complete UPI transfer & submit UTR for manual bank verification."}
+                </div>
+              </div>
+              <div className="text-lg font-black">
+                {isFreeSelection ? "FREE" : formatPaiseToInr(activeTier.price_paise * (event.is_team_event ? 1 : quantity))}
+              </div>
+            </div>
+          )}
+
           {isFreeSelection ? (
             <button
               type="button"
               disabled={freeBookingMutation.isPending || !activeTier || activeTier.available_count < quantity}
               onClick={() => freeBookingMutation.mutate()}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-indigo-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+              className="ui-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-bold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
             >
               <CheckCircle2 className="h-4 w-4" />
               {freeBookingMutation.isPending ? "Confirming your QR pass..." : "Confirm Free Registration"}
@@ -326,10 +351,10 @@ export default function EventBookPage() {
               type="button"
               disabled={paidBookingMutation.isPending || !activeTier || activeTier.available_count < quantity}
               onClick={() => paidBookingMutation.mutate()}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-amber-500 px-6 py-3 text-sm font-bold text-black transition hover:bg-amber-400 disabled:opacity-50"
+              className="ui-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-bold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
             >
               {paidBookingMutation.isPending
-                ? "Reserving seats..."
+                ? "Locking seats..."
                 : `Proceed to UPI Payment (${formatPaiseToInr((activeTier?.price_paise || 0) * quantity)})`}
             </button>
           )}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, CalendarDays, CreditCard, FileSpreadsheet, ScrollText, Users } from "lucide-react";
+import { Building2, CalendarDays, CreditCard, FileSpreadsheet, ScrollText } from "lucide-react";
 import { formatPaiseToInr } from "@ssnsnuc/api-client";
 import type { EventSummary } from "@ssnsnuc/shared-types";
 import { api } from "@/lib/api";

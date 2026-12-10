@@ -7,6 +7,7 @@ import { ArrowLeft, CreditCard, Ticket } from "lucide-react";
 import { formatPaiseToInr } from "@ssnsnuc/api-client";
 import type { BookingSummary } from "@ssnsnuc/shared-types";
 import { api } from "@/lib/api";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 
 export default function BookingDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -44,9 +45,7 @@ export default function BookingDetailPage() {
             <div className="font-mono text-xs font-bold text-[#6b3df0]">{booking.booking_reference}</div>
             <h1 className="mt-1 text-2xl font-black">{booking.event_title || booking.festival_name || "Booking"}</h1>
           </div>
-          <span className="rounded-full bg-[#f3effd] px-3 py-1 text-xs font-bold text-[#6b3df0] dark:bg-[#20193a] dark:text-[#b49eff]">
-            {booking.status}
-          </span>
+          <StatusBadge status={booking.payment_attempt?.status === "ON_HOLD" ? "ON_HOLD" : booking.status} />
         </div>
 
         <dl className="mt-6 grid gap-4 border-t border-[var(--border)] pt-5 text-sm sm:grid-cols-3">
@@ -65,12 +64,13 @@ export default function BookingDetailPage() {
         </dl>
 
         <div className="mt-6 flex flex-wrap gap-3">
-          {booking.status === "PENDING_PAYMENT" && (
+          {booking.booking_type === "PAID" && (booking.status === "PENDING_PAYMENT" || booking.status === "PENDING_VERIFICATION" || booking.status === "REJECTED") && (
             <Link
               href={`/bookings/${booking.id}/pay`}
-              className="inline-flex items-center gap-2 rounded-full bg-[#6b3df0] px-5 py-2.5 text-xs font-bold text-white"
+              className="ui-btn inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 text-xs font-bold text-white"
             >
-              <CreditCard className="h-4 w-4" /> Complete UPI Payment
+              <CreditCard className="h-4 w-4" />{" "}
+              {booking.status === "PENDING_PAYMENT" ? "Pay & Submit UTR" : "View Payment Verification Status"}
             </Link>
           )}
           {booking.status === "CONFIRMED" && (

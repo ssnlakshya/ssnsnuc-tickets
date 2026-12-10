@@ -86,6 +86,16 @@ def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE_NAME, path="/")
 
 
+@router.get("/providers")
+async def auth_providers():
+    settings = get_settings()
+    google_configured = bool(settings.GOOGLE_OAUTH_ENABLED and settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
+    return {
+        "google_oauth_enabled": google_configured,
+        "allowed_student_domains": settings.allowed_student_domains_list,
+    }
+
+
 @router.post("/register/request-otp", response_model=MessageResponse, status_code=status.HTTP_200_OK)
 async def register_request_otp(
     payload: RequestRegistrationOtpRequest,

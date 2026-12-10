@@ -3,12 +3,13 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, CheckCircle2, Mail } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Mail } from "lucide-react";
 import { ApiClientError } from "@ssnsnuc/api-client";
-import type { RegistrationAuthorizationResponse, TokenPairResponse } from "@ssnsnuc/shared-types";
+import type { AuthProvidersConfig, RegistrationAuthorizationResponse, TokenPairResponse } from "@ssnsnuc/shared-types";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers";
 
@@ -52,8 +53,16 @@ function RegisterInner() {
   const [cooldown, setCooldown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  const { data: providers } = useQuery<AuthProvidersConfig>({
+    queryKey: ["auth-providers"],
+    queryFn: () => api.get<AuthProvidersConfig>("/api/v1/auth/providers"),
+    staleTime: 300_000,
+  });
+  const googleEnabled = Boolean(providers?.google_oauth_enabled);
 
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
@@ -280,22 +289,26 @@ function RegisterInner() {
               </button>
             </form>
 
-            <div className="flex items-center gap-3">
-              <div className="h-px flex-1 bg-[var(--border)]" />
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                or
-              </span>
-              <div className="h-px flex-1 bg-[var(--border)]" />
-            </div>
+            {googleEnabled && (
+              <>
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-[var(--border)]" />
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    or
+                  </span>
+                  <div className="h-px flex-1 bg-[var(--border)]" />
+                </div>
 
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={googleLoading}
-              className="flex w-full items-center justify-center gap-2.5 rounded-full border border-[var(--border)] bg-[var(--bg)] py-2.5 text-sm font-bold text-[var(--text-primary)] transition hover:border-[#6b3df0] disabled:opacity-60"
-            >
-              {googleLoading ? "Connecting to Google..." : "Continue with Google"}
-            </button>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={googleLoading}
+                  className="ui-btn flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full border border-[var(--border)] bg-[var(--bg)] py-2.5 text-sm font-bold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-60"
+                >
+                  {googleLoading ? "Connecting to Google..." : "Continue with Google"}
+                </button>
+              </>
+            )}
           </div>
         )}
 
@@ -406,11 +419,21 @@ function RegisterInner() {
                 <label className="mb-1 block text-xs font-semibold uppercase text-[var(--text-secondary)]">
                   Password
                 </label>
-                <input
-                  type="password"
-                  {...register("password")}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[#6b3df0]"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    {...register("password")}
+                    className="min-h-[42px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] py-2.5 pl-3.5 pr-10 text-sm outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--text-secondary)]"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
                 {errors.password && <p className="mt-1 text-xs text-red-500">{errors.password.message}</p>}
               </div>
               <div>
@@ -418,9 +441,9 @@ function RegisterInner() {
                   Confirm Password
                 </label>
                 <input
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   {...register("confirm_password")}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[#6b3df0]"
+                  className="min-h-[42px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent)]"
                 />
                 {errors.confirm_password && (
                   <p className="mt-1 text-xs text-red-500">{errors.confirm_password.message}</p>

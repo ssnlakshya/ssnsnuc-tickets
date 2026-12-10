@@ -28,6 +28,11 @@
 - [Bank Statement CSV Reconciliation](docs/CSV_RECONCILIATION.md)
 - [Deployment & Operations](docs/DEPLOYMENT.md)
 - [Testing & Verification](docs/TESTING.md)
+- [UI/UX Design System](readme/ui-ux-design-system.md)
+- [Manual UPI Payment Verification](readme/manual-upi-payment-verification.md)
+- [Technical Team Payment Operations](readme/technical-team-payment-operations.md)
+- [Frontend Stabilization](readme/frontend-stabilization.md)
+- [Verification Report](readme/verification-report.md)
 - [Progress Log](PROGRESS.md)
 - [Agent Guidelines](AGENTS.md)
 

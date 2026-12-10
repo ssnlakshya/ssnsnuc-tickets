@@ -44,6 +44,25 @@
         }
       }
     },
+    "/api/v1/auth/providers": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Auth Providers",
+        "operationId": "auth_providers_api_v1_auth_providers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/register/request-otp": {
       "post": {
         "tags": [
@@ -1429,6 +1448,527 @@
                 "schema": {
                   "$ref": "#/components/schemas/MessageResponse"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/payments/summary": {
+      "get": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Get Super Admin Payment Summary",
+        "operationId": "get_super_admin_payment_summary_api_v1_super_admin_payments_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/payments": {
+      "get": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "List Super Admin Payments",
+        "operationId": "list_super_admin_payments_api_v1_super_admin_payments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "organization_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Organization Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "duplicate_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Duplicate Only"
+            }
+          },
+          {
+            "name": "overdue_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Overdue Only"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "oldest_pending",
+                "newest"
+              ],
+              "type": "string",
+              "default": "oldest_pending",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/payments/{payment_id}": {
+      "get": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Get Super Admin Payment Detail",
+        "operationId": "get_super_admin_payment_detail_api_v1_super_admin_payments__payment_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/payments/batch-approve": {
+      "post": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Batch Approve Super Admin Payments",
+        "operationId": "batch_approve_super_admin_payments_api_v1_super_admin_payments_batch_approve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/super-admin/payments/{payment_id}/approve": {
+      "post": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Approve Super Admin Payment",
+        "operationId": "approve_super_admin_payment_api_v1_super_admin_payments__payment_id__approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/payments/{payment_id}/reject": {
+      "post": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Reject Super Admin Payment",
+        "operationId": "reject_super_admin_payment_api_v1_super_admin_payments__payment_id__reject_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceRejectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/super-admin/payments/{payment_id}/hold": {
+      "post": {
+        "tags": [
+          "Super Admin & Club Provisioning"
+        ],
+        "summary": "Hold Super Admin Payment",
+        "operationId": "hold_super_admin_payment_api_v1_super_admin_payments__payment_id__hold_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceHoldRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -3173,6 +3713,158 @@
         ]
       }
     },
+    "/api/v1/bookings/{booking_id}/payments/submit-utr": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Submit Booking Utr",
+        "operationId": "submit_booking_utr_api_v1_bookings__booking_id__payments_submit_utr_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Booking Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitUtrRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitUtrResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{booking_id}/payments/status": {
+      "get": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Get Booking Payment Status",
+        "operationId": "get_booking_payment_status_api_v1_bookings__booking_id__payments_status_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Booking Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPaymentStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{booking_id}/payments/history": {
+      "get": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Get Booking Payment History",
+        "operationId": "get_booking_payment_history_api_v1_bookings__booking_id__payments_history_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Booking Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/payments/merchant": {
       "get": {
         "tags": [
@@ -4010,6 +4702,106 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/finance/verifications/{attempt_id}/hold": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Hold Payment",
+        "operationId": "hold_payment_api_v1_finance_verifications__attempt_id__hold_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceHoldRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/verifications/batch-approve": {
+      "post": {
+        "tags": [
+          "Finance & Bank CSV Reconciliation"
+        ],
+        "summary": "Batch Approve Payments",
+        "operationId": "batch_approve_payments_api_v1_finance_verifications_batch_approve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/finance/reconciliation/run": {
@@ -4906,6 +5698,56 @@
         ],
         "title": "AttendeeInput"
       },
+      "BatchApproveItem": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Attempt Id"
+          },
+          "merchant_transaction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merchant Transaction Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "merchant_transaction_id"
+        ],
+        "title": "BatchApproveItem"
+      },
+      "BatchApproveRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchApproveItem"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "internal_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BatchApproveRequest"
+      },
       "Body_preview_csv_api_v1_finance_csv_imports_preview_post": {
         "properties": {
           "file": {
@@ -5016,6 +5858,133 @@
           "quantity"
         ],
         "title": "BookingLineItemInput"
+      },
+      "BookingPaymentStatusResponse": {
+        "properties": {
+          "booking_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Booking Id"
+          },
+          "booking_reference": {
+            "type": "string",
+            "title": "Booking Reference"
+          },
+          "booking_status": {
+            "type": "string",
+            "title": "Booking Status"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "event_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Title"
+          },
+          "expected_amount_paise": {
+            "type": "integer",
+            "title": "Expected Amount Paise"
+          },
+          "reservation_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservation Expires At"
+          },
+          "active_attempt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentAttemptResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Decision"
+          },
+          "latest_rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Rejection Reason"
+          },
+          "latest_hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Hold Reason"
+          },
+          "tickets_available": {
+            "type": "boolean",
+            "title": "Tickets Available",
+            "default": false
+          },
+          "can_submit_utr": {
+            "type": "boolean",
+            "title": "Can Submit Utr",
+            "default": false
+          },
+          "can_correct_utr": {
+            "type": "boolean",
+            "title": "Can Correct Utr",
+            "default": false
+          },
+          "terminal": {
+            "type": "boolean",
+            "title": "Terminal",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "booking_id",
+          "booking_reference",
+          "booking_status",
+          "expected_amount_paise"
+        ],
+        "title": "BookingPaymentStatusResponse"
       },
       "BookingSummaryResponse": {
         "properties": {
@@ -6886,9 +7855,111 @@
       "FinanceApproveRequest": {
         "properties": {
           "merchant_transaction_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Merchant Transaction Id"
+          },
+          "confirmed_bank_utr": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 6
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Bank Utr"
+          },
+          "confirmed_amount_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Amount Paise"
+          },
+          "transaction_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Date"
+          },
+          "transaction_timestamp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Timestamp"
+          },
+          "verification_evidence_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Evidence Ref"
+          },
+          "confirm_bank_record_checked": {
+            "type": "boolean",
+            "title": "Confirm Bank Record Checked",
+            "default": false
+          },
+          "internal_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Notes"
+          }
+        },
+        "type": "object",
+        "title": "FinanceApproveRequest"
+      },
+      "FinanceHoldRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "allow_utr_correction": {
+            "type": "boolean",
+            "title": "Allow Utr Correction",
+            "default": true
           },
           "internal_notes": {
             "anyOf": [
@@ -6905,9 +7976,9 @@
         },
         "type": "object",
         "required": [
-          "merchant_transaction_id"
+          "reason"
         ],
-        "title": "FinanceApproveRequest"
+        "title": "FinanceHoldRequest"
       },
       "FinanceQueueItemResponse": {
         "properties": {
@@ -6937,6 +8008,18 @@
             "type": "string",
             "title": "Booking Status"
           },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
           "student_name": {
             "type": "string",
             "title": "Student Name"
@@ -6952,6 +8035,11 @@
           "organization_name": {
             "type": "string",
             "title": "Organization Name"
+          },
+          "ticket_quantity": {
+            "type": "integer",
+            "title": "Ticket Quantity",
+            "default": 1
           },
           "expected_amount_paise": {
             "type": "integer",
@@ -6982,6 +8070,71 @@
               }
             ],
             "title": "Returned Utr Normalized"
+          },
+          "submitted_utr_raw": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted Utr Raw"
+          },
+          "submitted_utr_normalized": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted Utr Normalized"
+          },
+          "acknowledged_by_student": {
+            "type": "boolean",
+            "title": "Acknowledged By Student",
+            "default": false
+          },
+          "is_late_payment": {
+            "type": "boolean",
+            "title": "Is Late Payment",
+            "default": false
+          },
+          "duplicate_utr_flagged": {
+            "type": "boolean",
+            "title": "Duplicate Utr Flagged",
+            "default": false
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "utr_submission_count": {
+            "type": "integer",
+            "title": "Utr Submission Count",
+            "default": 0
+          },
+          "verification_deadline_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Deadline At"
           },
           "submitted_at": {
             "anyOf": [
@@ -7437,9 +8590,32 @@
             "title": "Id"
           },
           "import_batch_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Import Batch Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "CSV"
+          },
+          "verification_evidence_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Evidence Ref"
           },
           "transaction_date": {
             "type": "string",
@@ -7529,7 +8705,6 @@
         "type": "object",
         "required": [
           "id",
-          "import_batch_id",
           "transaction_date",
           "direction",
           "amount_paise",
@@ -8105,6 +9280,71 @@
             ],
             "title": "Returned Utr Normalized"
           },
+          "submitted_utr_raw": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted Utr Raw"
+          },
+          "submitted_utr_normalized": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted Utr Normalized"
+          },
+          "acknowledged_by_student": {
+            "type": "boolean",
+            "title": "Acknowledged By Student",
+            "default": false
+          },
+          "verification_deadline_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Deadline At"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "is_late_payment": {
+            "type": "boolean",
+            "title": "Is Late Payment",
+            "default": false
+          },
+          "utr_submission_count": {
+            "type": "integer",
+            "title": "Utr Submission Count",
+            "default": 0
+          },
+          "duplicate_utr_flagged": {
+            "type": "boolean",
+            "title": "Duplicate Utr Flagged",
+            "default": false
+          },
           "submitted_at": {
             "anyOf": [
               {
@@ -8577,6 +9817,116 @@
           "is_active"
         ],
         "title": "RoleAssignmentSummary"
+      },
+      "SubmitUtrRequest": {
+        "properties": {
+          "utr": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 6,
+            "title": "Utr"
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "title": "Acknowledged",
+            "default": false
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          }
+        },
+        "type": "object",
+        "required": [
+          "utr"
+        ],
+        "title": "SubmitUtrRequest"
+      },
+      "SubmitUtrResponse": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Attempt Id"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Booking Id"
+          },
+          "booking_reference": {
+            "type": "string",
+            "title": "Booking Reference"
+          },
+          "booking_status": {
+            "type": "string",
+            "title": "Booking Status"
+          },
+          "payment_status": {
+            "type": "string",
+            "title": "Payment Status"
+          },
+          "submitted_utr_normalized": {
+            "type": "string",
+            "title": "Submitted Utr Normalized"
+          },
+          "expected_amount_paise": {
+            "type": "integer",
+            "title": "Expected Amount Paise"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submitted At"
+          },
+          "verification_deadline_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Deadline At"
+          },
+          "is_late_payment": {
+            "type": "boolean",
+            "title": "Is Late Payment",
+            "default": false
+          },
+          "duplicate_utr_flagged": {
+            "type": "boolean",
+            "title": "Duplicate Utr Flagged",
+            "default": false
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "booking_id",
+          "booking_reference",
+          "booking_status",
+          "payment_status",
+          "submitted_utr_normalized",
+          "expected_amount_paise",
+          "submitted_at",
+          "message"
+        ],
+        "title": "SubmitUtrResponse"
       },
       "SuperAdminCreateClubRequest": {
         "properties": {

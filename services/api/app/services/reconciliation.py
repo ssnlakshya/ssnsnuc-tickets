@@ -424,7 +424,15 @@ async def run_matching_pass(db: AsyncSession) -> int:
                 .join(Booking, PaymentAttempt.booking_id == Booking.id)
                 .where(
                     PaymentAttempt.status.in_(
-                        ["INITIATED", "AWAITING_UPI_RESPONSE", "AWAITING_RECONCILIATION", "MATCH_SUGGESTED", "UNMATCHED"]
+                        [
+                            "INITIATED",
+                            "AWAITING_UPI_RESPONSE",
+                            "AWAITING_RECONCILIATION",
+                            "UNDER_REVIEW",
+                            "ON_HOLD",
+                            "MATCH_SUGGESTED",
+                            "UNMATCHED",
+                        ]
                     )
                 )
             )
@@ -441,7 +449,9 @@ async def run_matching_pass(db: AsyncSession) -> int:
         strong_hits = [
             (att, bk)
             for att, bk in same_amount
-            if txn.normalized_utr and att.returned_utr_normalized and att.returned_utr_normalized == txn.normalized_utr
+            if txn.normalized_utr
+            and (att.submitted_utr_normalized or att.returned_utr_normalized)
+            and (att.submitted_utr_normalized or att.returned_utr_normalized) == txn.normalized_utr
         ]
         if len(strong_hits) == 1:
             att, bk = strong_hits[0]

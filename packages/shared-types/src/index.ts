@@ -244,17 +244,70 @@ export interface BookingSummary {
   team_name?: string | null;
   created_at: string;
   confirmed_at?: string | null;
-  payment_attempt?: {
-    id: string;
-    attempt_reference: string;
-    status: string;
-    expected_amount_paise: number;
-    upi_intent_uri?: string | null;
-    merchant_display_name: string;
-    merchant_upi_id: string;
-    merchant_qr_url?: string | null;
-    payment_instructions?: string | null;
-    returned_utr_normalized?: string | null;
-  } | null;
+  payment_attempt?: PaymentAttempt | null;
   tickets: TicketPass[];
+}
+
+export interface AuthProvidersConfig {
+  google_oauth_enabled: boolean;
+  allowed_student_domains: string[];
+}
+
+export interface PaymentAttempt {
+  id: string;
+  booking_id: string;
+  attempt_reference: string;
+  status: string;
+  expected_amount_paise: number;
+  upi_intent_uri: string;
+  merchant_display_name: string;
+  merchant_upi_id: string;
+  merchant_qr_url?: string | null;
+  payment_instructions?: string | null;
+  callback_received: boolean;
+  callback_status?: string | null;
+  returned_utr_normalized?: string | null;
+  submitted_utr_raw?: string | null;
+  submitted_utr_normalized?: string | null;
+  acknowledged_by_student?: boolean;
+  verification_deadline_at?: string | null;
+  hold_reason?: string | null;
+  is_late_payment?: boolean;
+  utr_submission_count?: number;
+  duplicate_utr_flagged?: boolean;
+  submitted_at?: string | null;
+  created_at: string;
+}
+
+export interface SubmitUtrResponse {
+  attempt_id: string;
+  booking_id: string;
+  booking_reference: string;
+  booking_status: string;
+  payment_status: string;
+  submitted_utr_normalized: string;
+  expected_amount_paise: number;
+  submitted_at: string;
+  verification_deadline_at?: string | null;
+  is_late_payment: boolean;
+  duplicate_utr_flagged: boolean;
+  message: string;
+}
+
+export interface BookingPaymentStatus {
+  booking_id: string;
+  booking_reference: string;
+  booking_status: string;
+  event_id?: string | null;
+  event_title?: string | null;
+  expected_amount_paise: number;
+  reservation_expires_at?: string | null;
+  active_attempt?: PaymentAttempt | null;
+  latest_decision?: string | null;
+  latest_rejection_reason?: string | null;
+  latest_hold_reason?: string | null;
+  tickets_available: boolean;
+  can_submit_utr: boolean;
+  can_correct_utr: boolean;
+  terminal: boolean;
 }

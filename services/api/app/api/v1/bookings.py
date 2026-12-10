@@ -17,7 +17,8 @@ from app.schemas.bookings import (
     WaitlistJoinRequest,
 )
 from app.schemas.common import MessageResponse
-from app.services import booking_service
+from app.schemas.payments import BookingPaymentStatusResponse, SubmitUtrRequest, SubmitUtrResponse
+from app.services import booking_service, payment_service
 
 router = APIRouter(prefix="/bookings", tags=["Bookings"])
 
@@ -79,3 +80,31 @@ async def join_waitlist(
 ):
     await booking_service.join_waitlist(db, current_user, payload)
     return MessageResponse(message="Added to event waitlist.")
+
+
+@router.post("/{booking_id}/payments/submit-utr", response_model=SubmitUtrResponse)
+async def submit_booking_utr(
+    booking_id: UUID,
+    payload: SubmitUtrRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await payment_service.submit_booking_utr(db, booking_id, payload, current_user)
+
+
+@router.get("/{booking_id}/payments/status", response_model=BookingPaymentStatusResponse)
+async def get_booking_payment_status(
+    booking_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await payment_service.get_booking_payment_status(db, booking_id, current_user)
+
+
+@router.get("/{booking_id}/payments/history")
+async def get_booking_payment_history(
+    booking_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await payment_service.list_booking_payment_history(db, booking_id, current_user)

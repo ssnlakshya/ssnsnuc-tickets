@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { User } from "@ssnsnuc/shared-types";
@@ -98,6 +98,21 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
   );
 }
 
+const THEME_EVENT = "ssnsnuc-theme-change";
+
+function subscribeTheme(cb: () => void) {
+  window.addEventListener("storage", cb);
+  window.addEventListener(THEME_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(THEME_EVENT, cb);
+  };
+}
+
+function getThemeSnapshot(): "dark" | "light" {
+  return window.localStorage.getItem("ssnsnuc_theme") === "dark" ? "dark" : "light";
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
@@ -105,22 +120,16 @@ export function Providers({ children }: { children: React.ReactNode }) {
         defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
       })
   );
-  const [theme, setTheme] = useState<"dark" | "light">("light");
+  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, () => "light" as const);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("ssnsnuc_theme");
-    const resolved = saved === "dark" ? "dark" : "light";
-    setTheme(resolved);
-    document.documentElement.classList.toggle("dark", resolved === "dark");
-  }, []);
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
 
   const toggleTheme = () => {
-    setTheme((prev) => {
-      const next = prev === "dark" ? "light" : "dark";
-      window.localStorage.setItem("ssnsnuc_theme", next);
-      document.documentElement.classList.toggle("dark", next === "dark");
-      return next;
-    });
+    const next = theme === "dark" ? "light" : "dark";
+    window.localStorage.setItem("ssnsnuc_theme", next);
+    window.dispatchEvent(new Event(THEME_EVENT));
   };
 
   return (
