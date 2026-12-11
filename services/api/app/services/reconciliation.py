@@ -53,9 +53,22 @@ def _parse_date(raw: str) -> Optional[date]:
     if not raw or not str(raw).strip():
         return None
     s = str(raw).strip()
-    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%Y/%m/%d", "%d-%b-%Y", "%d %b %Y"):
+    for fmt in (
+        "%Y-%m-%d",
+        "%d-%m-%Y",
+        "%d/%m/%Y",
+        "%Y/%m/%d",
+        "%d-%b-%Y",
+        "%d %b %Y",
+        "%d/%m/%Y %H:%M:%S",
+        "%d/%m/%Y %H:%M",
+        "%d-%m-%Y %H:%M:%S",
+        "%d-%m-%Y %H:%M",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S",
+    ):
         try:
-            return datetime.strptime(s[:19], fmt).date()
+            return datetime.strptime(s[:26], fmt).date()
         except ValueError:
             continue
     try:
@@ -68,38 +81,107 @@ def _parse_date(raw: str) -> Optional[date]:
 def _parse_timestamp(raw: str) -> Optional[datetime]:
     if not raw or not str(raw).strip():
         return None
+    s = str(raw).strip()
+    if len(s) <= 11 and ":" not in s and "T" not in s:
+        return None
     try:
-        ts = pd.to_datetime(str(raw).strip(), dayfirst=True, errors="raise")
+        ts = pd.to_datetime(s, dayfirst=True, errors="raise")
         dt = ts.to_pydatetime()
         return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
     except Exception:
         return None
 
 
+_BANK_REMARK_UTR_PATTERNS = [
+    # e.g. UPI/671113075124/Mr Sathiya Priyan R, UPI-671113075124-..., IMPS/123456789012/..., UPI/DR/123456789012/...
+    re.compile(r"(?:UPI|IMPS|NEFT|RTGS)(?:AR|CR|DR)?[/-](?:(?:CR|DR|[A-Z]{2,6})[/-])?([0-9]{10,22})", re.IGNORECASE),
+    # Explicit labeled UTR / RRN / REF NO
+    re.compile(r"\b(?:UTR|RRN|REF(?:\s*NO)?|TXN(?:\s*ID)?)\s*[:#/-]?\s*([A-Z0-9]{10,24})\b", re.IGNORECASE),
+    # Fallback standalone 12-digit NPCI RRN
+    re.compile(r"\b(\d{12})\b"),
+]
+
+
+def _extract_utr_from_remarks(remarks: Optional[str], bank_txn_id: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
+    """Extract raw & normalized UTR/RRN from bank statement Description/Narration strings."""
+    for src in (remarks, bank_txn_id):
+        if not src:
+            continue
+        text = str(src).strip()
+        for pat in _BANK_REMARK_UTR_PATTERNS:
+            m = pat.search(text)
+            if m:
+                raw_token = m.group(1).strip()
+                norm = normalize_utr(raw_token)
+                if norm and len(norm) >= 6:
+                    return raw_token, norm
+    return None, None
+
+
+def _extract_payer_from_remarks(remarks: Optional[str]) -> Optional[str]:
+    if not remarks:
+        return None
+    parts = [p.strip() for p in re.split(r"[/|]", str(remarks)) if p.strip()]
+    if len(parts) >= 3 and parts[0].upper().startswith(("UPI", "IMPS", "NEFT")):
+        cand = parts[2]
+        if cand and not cand.isdigit() and len(cand) >= 2:
+            return cand[:160]
+    return None
+
+
+def _norm_header(h: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(h).strip().lower()).strip()
+
+
 def _auto_resolve_mapping(columns: List[str], mapping: Optional[CsvColumnMapping]) -> CsvColumnMapping:
     if mapping is not None:
         return mapping
     lower_map = {c.strip().lower(): c for c in columns}
+    norm_map = {_norm_header(c): c for c in columns}
 
-    def pick(*candidates: str) -> Optional[str]:
+    def pick(*candidates: str, contains: tuple[str, ...] = ()) -> Optional[str]:
         for cand in candidates:
             if cand in lower_map:
                 return lower_map[cand]
+            nc = _norm_header(cand)
+            if nc in norm_map:
+                return norm_map[nc]
+        for col in columns:
+            cl = col.strip().lower()
+            if any(sub in cl for sub in contains):
+                return col
         return None
 
     return CsvColumnMapping(
-        transaction_date=pick("transaction_date", "txn_date", "date", "value date") or "date",
-        transaction_timestamp=pick("transaction_timestamp", "timestamp", "txn_time", "datetime"),
-        direction=pick("direction", "type", "cr/dr", "dr/cr"),
-        amount=pick("amount", "amt", "transaction_amount"),
-        credit_amount=pick("credit", "credit_amount", "deposit", "cr"),
-        debit_amount=pick("debit", "debit_amount", "withdrawal", "dr"),
-        utr=pick("utr", "rrn", "reference", "reference_number", "utr_number", "ref_no"),
-        remarks=pick("remarks", "description", "narration", "particulars"),
-        bank_txn_id=pick("bank_txn_id", "txn_id", "transaction_id"),
-        payer_info=pick("payer_info", "payer", "remitter", "from_upi"),
+        transaction_date=pick(
+            "transaction_date", "txn_date", "txn date", "tran date", "posting date", "date", "value date",
+            contains=("txn date", "transaction date", "tran date"),
+        ) or "date",
+        transaction_timestamp=pick("transaction_timestamp", "timestamp", "txn_time", "txn time", "datetime"),
+        direction=pick("direction", "transaction type", "txn type", "type", "cr/dr", "dr/cr", contains=("dr/cr", "cr/dr")),
+        amount=pick("amount", "amt", "transaction_amount", "transaction amount", "txn amount", "amount inr"),
+        credit_amount=pick(
+            "deposits (cr)", "deposit (cr)", "deposits cr", "deposit cr", "credit", "credit_amount", "credit amount",
+            "deposit", "deposits", "cr", "cr amount", "deposit amt", "credit amt",
+            contains=("deposit", "(cr)", "credit"),
+        ),
+        debit_amount=pick(
+            "withdrawals (dr)", "withdrawal (dr)", "withdrawals dr", "withdrawal dr", "debit", "debit_amount", "debit amount",
+            "withdrawal", "withdrawals", "dr", "dr amount", "withdrawal amt", "debit amt",
+            contains=("withdrawal", "(dr)", "debit"),
+        ),
+        utr=pick(
+            "utr", "rrn", "reference", "reference_number", "reference number", "utr_number", "utr number",
+            "ref_no", "ref no", "cheque no", "chq/ref no", "ref no./cheque no.", "cheque/ref no", "tran id",
+        ),
+        remarks=pick(
+            "remarks", "description", "narration", "particulars", "transaction remarks", "details",
+            contains=("description", "narration", "particular", "remark"),
+        ),
+        bank_txn_id=pick("bank_txn_id", "txn_id", "transaction_id", "transaction id", "txn id"),
+        payer_info=pick("payer_info", "payer", "remitter", "from_upi", "payer name"),
         beneficiary_info=pick("beneficiary_info", "beneficiary"),
-        account_identifier=pick("account_identifier", "account_no", "account"),
+        account_identifier=pick("account_identifier", "account_no", "account no", "account"),
     )
 
 
@@ -139,7 +221,8 @@ async def preview_csv_import(
     if df.empty or len(df.columns) == 0:
         raise AppError("EMPTY_CSV", "Uploaded CSV contains no rows.")
 
-    columns = [str(c) for c in df.columns]
+    df.columns = [str(c).lstrip("\ufeff").strip() for c in df.columns]
+    columns = list(df.columns)
     resolved = _auto_resolve_mapping(columns, mapping)
 
     if resolved.transaction_date not in columns:
@@ -249,10 +332,19 @@ async def preview_csv_import(
         utr_norm = normalize_utr(utr_raw)
         bank_txn_id = raw_dict.get(resolved.bank_txn_id or "", "").strip() or None
         remarks = raw_dict.get(resolved.remarks or "", "").strip() or None
-        payer_info = raw_dict.get(resolved.payer_info or "", "").strip() or None
+        if not utr_norm:
+            ext_raw, ext_norm = _extract_utr_from_remarks(remarks, bank_txn_id)
+            if ext_norm:
+                utr_raw = ext_raw
+                utr_norm = ext_norm
+        payer_info = raw_dict.get(resolved.payer_info or "", "").strip() or _extract_payer_from_remarks(remarks)
         beneficiary_info = raw_dict.get(resolved.beneficiary_info or "", "").strip() or None
         account_id = raw_dict.get(resolved.account_identifier or "", "").strip() or None
-        ts = _parse_timestamp(raw_dict.get(resolved.transaction_timestamp or "", "")) if resolved.transaction_timestamp else None
+        ts = (
+            _parse_timestamp(raw_dict.get(resolved.transaction_timestamp or "", ""))
+            if resolved.transaction_timestamp
+            else None
+        ) or _parse_timestamp(raw_dict.get(resolved.transaction_date, ""))
 
         fp_src = f"{txn_date.isoformat()}|{direction}|{amount_paise}|{utr_norm or ''}|{bank_txn_id or ''}|{remarks or ''}"
         fp = sha256_hex(fp_src)
@@ -428,6 +520,7 @@ async def run_matching_pass(db: AsyncSession, *, event_id: Optional[UUID] = None
     )
     if not unmatched_txns:
         return 0
+    await _backfill_missing_utr_on_unmatched(db, unmatched_txns)
 
     stmt = (
         select(PaymentAttempt, Booking)
@@ -563,74 +656,42 @@ async def _upsert_reconciliation_candidate(
     return 1
 
 
-async def process_event_bank_statement_csv(
+async def _backfill_missing_utr_on_unmatched(db: AsyncSession, txns: list[MerchantTransaction]) -> None:
+    """Recover UTR & payer metadata from bank remarks on any existing unconsumed transactions that lack normalized_utr."""
+    for txn in txns:
+        if txn.normalized_utr or not txn.remarks:
+            continue
+        ext_raw, ext_norm = _extract_utr_from_remarks(txn.remarks, txn.bank_txn_id)
+        if not ext_norm:
+            continue
+        collision = (
+            await db.execute(
+                select(MerchantTransaction.id).where(
+                    MerchantTransaction.normalized_utr == ext_norm,
+                    MerchantTransaction.reconciliation_status != "DUPLICATE",
+                    MerchantTransaction.id != txn.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if not collision:
+            txn.utr_raw = txn.utr_raw or ext_raw
+            txn.normalized_utr = ext_norm
+            if not txn.payer_info:
+                txn.payer_info = _extract_payer_from_remarks(txn.remarks)
+
+
+async def _reconcile_event_txns(
     db: AsyncSession,
-    *,
-    event_id: UUID,
-    file_bytes: bytes,
-    filename: str,
-    column_mapping_json: Optional[str],
-    bank_profile: Optional[str],
+    ev: Event,
+    txns: list[MerchantTransaction],
+    dup_utrs_in_batch: set[str],
+    source_label: str,
     actor: User,
-) -> dict:
-    """
-    Event-scoped Bank Statement CSV upload + automatic exact-UTR & exact-amount verification:
-    1. Verifies actor has event:edit (org/event scope) or event:approve.
-    2. Imports deduplicated transactions via preview_csv_import + confirm_csv_import.
-    3. For valid, unique CREDIT transactions matching a PENDING_VERIFICATION booking's UTR and exact integer-paise
-       expected amount, confirms via verification_service.approve_payment (atomic inventory + QR ticket minting).
-    4. Leaves unmatched, duplicate, ambiguous, expired, or amount-mismatched cases pending manual review.
-    """
+) -> tuple[list[dict], list[dict], list[dict]]:
     from app.services import verification_service
 
-    ev = (await db.execute(select(Event).where(Event.id == event_id))).scalar_one_or_none()
-    if not ev:
-        raise NotFoundError("Event not found.")
-
-    can_approve = await user_has_permission(db, actor.id, "event:approve", organization_id=ev.organization_id)
-    if not can_approve:
-        await require_scoped_permission(db, actor.id, "event:edit", organization_id=ev.organization_id, event_id=ev.id)
-
-    mapping = CsvColumnMapping(**json.loads(column_mapping_json)) if column_mapping_json else None
-    batch = await preview_csv_import(
-        db,
-        file_bytes=file_bytes,
-        filename=filename,
-        mapping=mapping,
-        bank_profile=bank_profile,
-        actor=actor,
-        event_id=ev.id,
-    )
-    await confirm_csv_import(db, batch.id, actor, event_id=ev.id)
-
-    batch_loaded = (
-        await db.execute(
-            select(BankImportBatch).options(selectinload(BankImportBatch.rows)).where(BankImportBatch.id == batch.id)
-        )
-    ).scalar_one()
-
-    # Track any UTRs flagged duplicate inside this uploaded file
-    dup_utrs_in_batch: set[str] = set()
-    for r in batch_loaded.rows:
-        if r.validation_status == "DUPLICATE" and r.raw_row_json:
-            for k in ("utr", "rrn", "reference", "reference_number", "utr_number", "ref_no"):
-                for raw_k, raw_v in r.raw_row_json.items():
-                    if raw_k.strip().lower() == k and raw_v:
-                        u = normalize_utr(str(raw_v))
-                        if u:
-                            dup_utrs_in_batch.add(u)
-
-    batch_txns = list(
-        (
-            await db.execute(
-                select(MerchantTransaction)
-                .where(MerchantTransaction.import_batch_id == batch.id)
-                .order_by(MerchantTransaction.created_at.asc())
-            )
-        )
-        .scalars()
-        .all()
-    )
+    await _backfill_missing_utr_on_unmatched(db, txns)
+    await db.flush()
 
     event_attempts = list(
         (
@@ -657,8 +718,10 @@ async def process_event_bank_statement_csv(
     pending_manual_review: list[dict] = []
     unmatched_credits: list[dict] = []
 
-    for txn in batch_txns:
+    for txn in txns:
         if txn.direction != "CREDIT":
+            continue
+        if txn.reconciliation_status == "APPROVED":
             continue
 
         utr_norm = txn.normalized_utr
@@ -676,9 +739,13 @@ async def process_event_bank_statement_csv(
         if utr_norm in dup_utrs_in_batch:
             pending_manual_review.append(
                 {
+                    "booking_id": None,
                     "booking_reference": None,
+                    "attempt_id": None,
+                    "merchant_transaction_id": str(txn.id),
                     "utr": utr_norm,
                     "amount_paise": txn.amount_paise,
+                    "can_confirm_match": False,
                     "reason": "DUPLICATE_UTR_IN_CSV: Multiple CSV rows shared this UTR — held for manual review.",
                 }
             )
@@ -697,14 +764,18 @@ async def process_event_bank_statement_csv(
             continue
 
         if len(matches) > 1:
-            for _, bk, usr in matches:
+            for att, bk, usr in matches:
                 pending_manual_review.append(
                     {
+                        "booking_id": str(bk.id),
                         "booking_reference": bk.booking_reference,
+                        "attempt_id": str(att.id),
+                        "merchant_transaction_id": str(txn.id),
                         "student_name": usr.profile.full_name if usr.profile else usr.email,
                         "utr": utr_norm,
                         "amount_paise": txn.amount_paise,
                         "expected_amount_paise": bk.total_amount_paise,
+                        "can_confirm_match": False,
                         "reason": "AMBIGUOUS_DUPLICATE_UTR: Multiple bookings submitted the same UTR.",
                     }
                 )
@@ -728,11 +799,15 @@ async def process_event_bank_statement_csv(
         if att.duplicate_utr_flagged or global_utr_count > 1:
             pending_manual_review.append(
                 {
+                    "booking_id": str(bk.id),
                     "booking_reference": bk.booking_reference,
+                    "attempt_id": str(att.id),
+                    "merchant_transaction_id": str(txn.id),
                     "student_name": usr.profile.full_name if usr.profile else usr.email,
                     "utr": utr_norm,
                     "amount_paise": txn.amount_paise,
                     "expected_amount_paise": att.expected_amount_paise,
+                    "can_confirm_match": False,
                     "reason": "DUPLICATE_UTR_FLAGGED: UTR appears across multiple bookings.",
                 }
             )
@@ -741,11 +816,15 @@ async def process_event_bank_statement_csv(
         if bk.status != "PENDING_VERIFICATION":
             pending_manual_review.append(
                 {
+                    "booking_id": str(bk.id),
                     "booking_reference": bk.booking_reference,
+                    "attempt_id": str(att.id),
+                    "merchant_transaction_id": str(txn.id),
                     "student_name": usr.profile.full_name if usr.profile else usr.email,
                     "utr": utr_norm,
                     "amount_paise": txn.amount_paise,
                     "expected_amount_paise": att.expected_amount_paise,
+                    "can_confirm_match": bk.status in {"PENDING_PAYMENT", "EXPIRED"} and txn.amount_paise == att.expected_amount_paise,
                     "reason": f"BOOKING_STATUS_{bk.status}: Requires manual review before confirmation.",
                 }
             )
@@ -754,11 +833,15 @@ async def process_event_bank_statement_csv(
         if txn.amount_paise != att.expected_amount_paise:
             pending_manual_review.append(
                 {
+                    "booking_id": str(bk.id),
                     "booking_reference": bk.booking_reference,
+                    "attempt_id": str(att.id),
+                    "merchant_transaction_id": str(txn.id),
                     "student_name": usr.profile.full_name if usr.profile else usr.email,
                     "utr": utr_norm,
                     "amount_paise": txn.amount_paise,
                     "expected_amount_paise": att.expected_amount_paise,
+                    "can_confirm_match": False,
                     "reason": f"AMOUNT_MISMATCH: Expected {att.expected_amount_paise} paise, bank credited {txn.amount_paise} paise.",
                 }
             )
@@ -769,7 +852,7 @@ async def process_event_bank_statement_csv(
             db,
             att.id,
             txn.id,
-            f"Auto-confirmed via Event Bank CSV ({batch.filename})",
+            source_label,
             actor,
             verification_source_override="EVENT_CSV_AUTO",
         )
@@ -782,8 +865,211 @@ async def process_event_bank_statement_csv(
                 "utr": utr_norm,
                 "amount_paise": txn.amount_paise,
                 "tickets_issued": approved.get("tickets_issued", 1),
+                "ticket_references": approved.get("ticket_references", []),
             }
         )
+
+    return auto_confirmed, pending_manual_review, unmatched_credits
+
+
+async def reconcile_existing_transactions_for_event(
+    db: AsyncSession,
+    *,
+    event_id: UUID,
+    actor: User,
+) -> dict:
+    """Re-run matching for an event against unconsumed CREDIT transactions already imported into the database."""
+    ev = (await db.execute(select(Event).where(Event.id == event_id))).scalar_one_or_none()
+    if not ev:
+        raise NotFoundError("Event not found.")
+
+    can_approve = await user_has_permission(db, actor.id, "event:approve", organization_id=ev.organization_id)
+    if not can_approve:
+        await require_scoped_permission(db, actor.id, "event:edit", organization_id=ev.organization_id, event_id=ev.id)
+
+    unconsumed_txns = list(
+        (
+            await db.execute(
+                select(MerchantTransaction)
+                .where(
+                    MerchantTransaction.direction == "CREDIT",
+                    MerchantTransaction.reconciliation_status.in_(["UNMATCHED", "SUGGESTED"]),
+                )
+                .order_by(MerchantTransaction.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    auto_confirmed, pending_manual_review, unmatched_credits = await _reconcile_event_txns(
+        db,
+        ev,
+        unconsumed_txns,
+        set(),
+        "Auto-confirmed against previously imported bank records",
+        actor,
+    )
+
+    await record_audit_log(
+        db,
+        action="EVENT_EXISTING_BANK_TXNS_RECONCILED",
+        entity_type="event",
+        entity_id=str(ev.id),
+        actor_user_id=actor.id,
+        organization_id=ev.organization_id,
+        event_id=ev.id,
+        after_json={
+            "checked_transactions": len(unconsumed_txns),
+            "auto_confirmed_count": len(auto_confirmed),
+            "pending_manual_review_count": len(pending_manual_review),
+            "unmatched_credits_count": len(unmatched_credits),
+        },
+    )
+    await db.commit()
+
+    return {
+        "event_id": str(ev.id),
+        "event_title": ev.title,
+        "batch_id": "existing-records",
+        "filename": "Previously Imported Bank Records",
+        "total_rows": len(unconsumed_txns),
+        "valid_rows": len(unconsumed_txns),
+        "duplicate_rows": 0,
+        "invalid_rows": 0,
+        "auto_confirmed_count": len(auto_confirmed),
+        "pending_manual_review_count": len(pending_manual_review),
+        "unmatched_credits_count": len(unmatched_credits),
+        "auto_confirmed": auto_confirmed,
+        "pending_manual_review": pending_manual_review,
+        "unmatched_credits": unmatched_credits,
+    }
+
+
+async def process_event_bank_statement_csv(
+    db: AsyncSession,
+    *,
+    event_id: UUID,
+    file_bytes: bytes,
+    filename: str,
+    column_mapping_json: Optional[str],
+    bank_profile: Optional[str],
+    actor: User,
+) -> dict:
+    """
+    Event-scoped Bank Statement CSV upload + automatic exact-UTR & exact-amount verification:
+    1. Verifies actor has event:edit (org/event scope) or event:approve.
+    2. Imports deduplicated transactions via preview_csv_import + confirm_csv_import.
+    3. Also recovers any unconsumed earlier CREDIT rows overlapping this statement, and extracts UTRs from remarks.
+    4. For valid, unique CREDIT transactions matching a PENDING_VERIFICATION booking's UTR and exact integer-paise
+       expected amount, confirms via verification_service.approve_payment (atomic inventory + QR ticket minting).
+    5. Leaves unmatched, duplicate, ambiguous, expired, or amount-mismatched cases pending manual review.
+    """
+    ev = (await db.execute(select(Event).where(Event.id == event_id))).scalar_one_or_none()
+    if not ev:
+        raise NotFoundError("Event not found.")
+
+    can_approve = await user_has_permission(db, actor.id, "event:approve", organization_id=ev.organization_id)
+    if not can_approve:
+        await require_scoped_permission(db, actor.id, "event:edit", organization_id=ev.organization_id, event_id=ev.id)
+
+    mapping = CsvColumnMapping(**json.loads(column_mapping_json)) if column_mapping_json else None
+    batch = await preview_csv_import(
+        db,
+        file_bytes=file_bytes,
+        filename=filename,
+        mapping=mapping,
+        bank_profile=bank_profile,
+        actor=actor,
+        event_id=ev.id,
+    )
+    await confirm_csv_import(db, batch.id, actor, event_id=ev.id)
+
+    batch_loaded = (
+        await db.execute(
+            select(BankImportBatch).options(selectinload(BankImportBatch.rows)).where(BankImportBatch.id == batch.id)
+        )
+    ).scalar_one()
+
+    # Count UTR occurrences across ALL rows in the uploaded CSV (including remark-extracted UTRs)
+    in_csv_utr_counts: dict[str, int] = {}
+    dup_fps_in_csv: list[str] = []
+    for r in batch_loaded.rows:
+        u = None
+        if r.normalized_json and r.normalized_json.get("normalized_utr"):
+            u = str(r.normalized_json["normalized_utr"])
+        elif r.raw_row_json:
+            for k in ("utr", "rrn", "reference", "reference_number", "utr_number", "ref_no", "cheque no"):
+                for raw_k, raw_v in r.raw_row_json.items():
+                    if raw_k.strip().lower() == k and raw_v:
+                        u = normalize_utr(str(raw_v))
+                        if u:
+                            break
+                if u:
+                    break
+            if not u:
+                for rk in ("description", "remarks", "narration", "particulars", "transaction remarks"):
+                    for raw_k, raw_v in r.raw_row_json.items():
+                        if raw_k.strip().lower() == rk and raw_v:
+                            _, u = _extract_utr_from_remarks(str(raw_v))
+                            if u:
+                                break
+                    if u:
+                        break
+        if u:
+            in_csv_utr_counts[u] = in_csv_utr_counts.get(u, 0) + 1
+        if r.validation_status == "DUPLICATE" and r.row_fingerprint:
+            dup_fps_in_csv.append(r.row_fingerprint)
+
+    dup_utrs_in_batch = {u for u, cnt in in_csv_utr_counts.items() if cnt > 1}
+
+    batch_txns = list(
+        (
+            await db.execute(
+                select(MerchantTransaction)
+                .where(MerchantTransaction.import_batch_id == batch.id)
+                .order_by(MerchantTransaction.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    # Also include unconsumed CREDIT transactions from earlier overlapping exports matching rows in this CSV
+    if dup_fps_in_csv or in_csv_utr_counts:
+        seen_ids = {t.id for t in batch_txns}
+        overlap_conditions = []
+        if dup_fps_in_csv:
+            overlap_conditions.append(MerchantTransaction.dedup_fingerprint.in_(dup_fps_in_csv))
+        if in_csv_utr_counts:
+            overlap_conditions.append(MerchantTransaction.normalized_utr.in_(list(in_csv_utr_counts.keys())))
+        if overlap_conditions:
+            overlap_txns = list(
+                (
+                    await db.execute(
+                        select(MerchantTransaction).where(
+                            MerchantTransaction.direction == "CREDIT",
+                            MerchantTransaction.reconciliation_status.in_(["UNMATCHED", "SUGGESTED"]),
+                            or_(*overlap_conditions),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for ot in overlap_txns:
+                if ot.id not in seen_ids:
+                    batch_txns.append(ot)
+                    seen_ids.add(ot.id)
+
+    auto_confirmed, pending_manual_review, unmatched_credits = await _reconcile_event_txns(
+        db,
+        ev,
+        batch_txns,
+        dup_utrs_in_batch,
+        f"Auto-confirmed via Event Bank CSV ({batch.filename})",
+        actor,
+    )
 
     await record_audit_log(
         db,

@@ -209,3 +209,80 @@ async def test_event_specific_qr_and_admin_bank_csv_auto_reconciliation(client: 
         files={"file": ("acm-bank.csv", csv_bytes, "text/csv")},
     )
     assert dup_csv_res.status_code == 409
+
+    # 5. Indian bank statement format (Deposits (Cr), Withdrawals (Dr), Txn Date, Description with embedded UPI/<UTR>/<Name>)
+    indian_ev_res = await client.post(
+        "/api/v1/events",
+        headers={"Authorization": f"Bearer {acm_admin_token}"},
+        json={
+            "organization_id": ssn_acm["id"],
+            "title": "Code With Comali INR 1 Pass",
+            "payment_qr_url": "http://localhost:8000/static/uploads/event-qr/comali-qr.png",
+            "start_at": (now + timedelta(days=3)).isoformat(),
+            "end_at": (now + timedelta(days=3, hours=3)).isoformat(),
+            "ticket_types": [{"name": "General Entry", "price_paise": 100, "total_capacity": 10}],
+        },
+    )
+    assert indian_ev_res.status_code == 201
+    iev = indian_ev_res.json()
+    iev_id = iev["id"]
+    idetail = (await client.get(f"/api/v1/events/{iev_id}")).json()
+    itier_id = idetail["ticket_types"][0]["id"]
+
+    # Two students pay Rs 1 and submit UTRs present inside bank Description lines
+    ib1 = (
+        await client.post(
+            "/api/v1/payments/bookings/paid",
+            headers={"Authorization": f"Bearer {student1_token}"},
+            json={"event_id": iev_id, "items": [{"ticket_type_id": itier_id, "quantity": 1}]},
+        )
+    ).json()
+    await client.post(
+        f"/api/v1/bookings/{ib1['id']}/payments/submit-utr",
+        headers={"Authorization": f"Bearer {student1_token}"},
+        json={"utr": "671113075124", "acknowledged": True},
+    )
+
+    indian_csv = (
+        "S.No,Txn Date,Value Date,Description,Cheque No,Withdrawals (Dr),Deposits (Cr),Balance (INR)\n"
+        "1,11/12/2026 17:00:04,11/12/2026,UPI/671113075124/Mr Sathiya Priyan R,,,1.0,2789.11\n"
+        "2,05/12/2026 19:29:42,05/12/2026,UPI/633914481550/Mr GOKUL RAM SB,,,500.0,2788.11\n"
+        "3,04/12/2026 10:00:00,04/12/2026,UPI/998877665544/Later Student,,,1.0,2789.11\n"
+    ).encode()
+
+    irec = await client.post(
+        f"/api/v1/events/{iev_id}/bank-statement",
+        headers={"Authorization": f"Bearer {acm_admin_token}"},
+        files={"file": ("account_statement_transactions.csv", indian_csv, "text/csv")},
+    )
+    assert irec.status_code == 200
+    irec_body = irec.json()
+    assert irec_body["auto_confirmed_count"] == 1
+    assert irec_body["auto_confirmed"][0]["utr"] == "671113075124"
+    assert len(irec_body["auto_confirmed"][0]["ticket_references"]) == 1
+
+    # Row 3 (UTR 998877665544, Rs 1.0) arrived in CSV before Student 2 submitted UTR; once submitted, Re-Match confirms it!
+    ib2 = (
+        await client.post(
+            "/api/v1/payments/bookings/paid",
+            headers={"Authorization": f"Bearer {student2_token}"},
+            json={"event_id": iev_id, "items": [{"ticket_type_id": itier_id, "quantity": 1}]},
+        )
+    ).json()
+    await client.post(
+        f"/api/v1/bookings/{ib2['id']}/payments/submit-utr",
+        headers={"Authorization": f"Bearer {student2_token}"},
+        json={"utr": "998877665544", "acknowledged": True},
+    )
+
+    rematch_res = await client.post(
+        f"/api/v1/events/{iev_id}/reconcile-existing",
+        headers={"Authorization": f"Bearer {acm_admin_token}"},
+    )
+    assert rematch_res.status_code == 200
+    assert rematch_res.json()["auto_confirmed_count"] == 1
+    assert rematch_res.json()["auto_confirmed"][0]["utr"] == "998877665544"
+
+    # Both bookings confirmed & 2 seats deducted (10 -> 8)
+    iev_after = (await client.get(f"/api/v1/events/{iev_id}")).json()
+    assert iev_after["ticket_types"][0]["available_count"] == 8

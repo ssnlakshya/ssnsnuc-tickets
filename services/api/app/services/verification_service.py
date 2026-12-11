@@ -509,6 +509,7 @@ async def approve_payment(
                     "booking_id": str(booking.id),
                     "booking_reference": booking.booking_reference,
                     "tickets_issued": len(tickets),
+                    "ticket_references": [t.ticket_reference for t in tickets],
                     "idempotent": True,
                 }
             raise ConflictError("This booking has already been approved.", code="DUPLICATE_BOOKING_APPROVAL")
@@ -788,6 +789,7 @@ async def approve_payment(
         "booking_id": str(booking.id),
         "booking_reference": booking.booking_reference,
         "tickets_issued": len(tickets),
+        "ticket_references": [t.ticket_reference for t in tickets],
         "verification_source": verification_source,
         "idempotent": False,
     }

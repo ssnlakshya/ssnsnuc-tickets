@@ -781,7 +781,15 @@ function EventManageDetailInner({
                           )}
                         </td>
                         <td className="py-2.5 pr-3 font-mono">
-                          {r.ticket_references.length ? r.ticket_references.join(", ") : "Pending Confirmation"}
+                          {r.ticket_references.length ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                              <QrCode className="h-3 w-3" /> {r.ticket_references.join(", ")}
+                            </span>
+                          ) : r.booking_status === "PENDING_VERIFICATION" ? (
+                            <span className="text-[var(--text-secondary)]">Awaiting Bank CSV Match</span>
+                          ) : (
+                            <span className="text-[var(--text-secondary)]">Pending Confirmation</span>
+                          )}
                         </td>
                         <td className="py-2.5 text-right font-bold">
                           {r.checked_in ? (

@@ -3184,6 +3184,52 @@
         }
       }
     },
+    "/api/v1/events/{event_id}/reconcile-existing": {
+      "post": {
+        "tags": [
+          "Events & Discovery"
+        ],
+        "summary": "Reconcile Existing Event Bank Records",
+        "operationId": "reconcile_existing_event_bank_records_api_v1_events__event_id__reconcile_existing_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/events/{slug_or_id}": {
       "get": {
         "tags": [

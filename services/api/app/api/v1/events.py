@@ -175,6 +175,19 @@ async def upload_event_bank_statement_csv(
     )
 
 
+@router.post("/{event_id}/reconcile-existing")
+async def reconcile_existing_event_bank_records(
+    event_id: UUID,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await reconciliation.reconcile_existing_transactions_for_event(
+        db,
+        event_id=event_id,
+        actor=actor,
+    )
+
+
 @router.get("/{slug_or_id}", response_model=EventDetailResponse)
 async def get_event_detail(
     slug_or_id: str,
