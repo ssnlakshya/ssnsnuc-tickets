@@ -104,6 +104,7 @@ class BankImportBatch(Base):
     __tablename__ = "bank_import_batches"
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    event_id: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     file_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     bank_profile: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

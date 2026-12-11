@@ -69,6 +69,9 @@ class Event(Base):
     contact_phone: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     poster_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     banner_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    payment_qr_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    payment_upi_id: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    payment_instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

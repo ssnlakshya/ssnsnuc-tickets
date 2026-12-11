@@ -14,11 +14,9 @@ import {
   Plus,
   QrCode,
   Save,
-  Send,
   ShieldCheck,
   Upload,
   Users,
-  XCircle,
 } from "lucide-react";
 import { ApiClientError, formatPaiseToInr } from "@ssnsnuc/api-client";
 import type { EventDetail, ExploreResponse } from "@ssnsnuc/shared-types";
@@ -26,6 +24,7 @@ import { api, API_BASE } from "@/lib/api";
 import { useAuth } from "@/components/providers";
 import { OperationsSummaryPanel } from "@/components/workspaces/OperationsSummaryPanel";
 import { QrScannerPanel } from "@/components/workspaces/QrScannerPanel";
+import { EventBankStatementUploader } from "@/components/workspaces/EventBankStatementUploader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
 type EventTab = "overview" | "registrations" | "operations" | "scanner";
@@ -117,8 +116,6 @@ function EventManageDetailInner({
   const tab = selectedTab ?? initialTab;
   const { user } = useAuth();
   const qc = useQueryClient();
-  const perms = new Set(user?.permissions || []);
-  const canApprove = perms.has("event:approve");
   const isSuperAdmin = Boolean(user?.workspaces?.super_admin);
 
   const [regSearch, setRegSearch] = useState("");
@@ -133,6 +130,10 @@ function EventManageDetailInner({
   const [eligibilityPolicyDraft, setEligibilityPolicy] = useState<string | null>(null);
   const [posterUrlDraft, setPosterUrl] = useState<string | null>(null);
   const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [paymentQrUrlDraft, setPaymentQrUrl] = useState<string | null>(null);
+  const [uploadingQr, setUploadingQr] = useState(false);
+  const [paymentUpiIdDraft, setPaymentUpiId] = useState<string | null>(null);
+  const [paymentInstructionsDraft, setPaymentInstructions] = useState<string | null>(null);
 
   // Add Ticket Tier State
   const [tierName, setTierName] = useState("");
@@ -152,6 +153,9 @@ function EventManageDetailInner({
   const description = descriptionDraft ?? (eventDetail?.description || "");
   const eligibilityPolicy = eligibilityPolicyDraft ?? (eventDetail?.eligibility_policy || "SSN_SNUC");
   const posterUrl = posterUrlDraft ?? (eventDetail?.poster_url || "");
+  const paymentQrUrl = paymentQrUrlDraft ?? (eventDetail?.payment_qr_url || "");
+  const paymentUpiId = paymentUpiIdDraft ?? (eventDetail?.payment_upi_id || "");
+  const paymentInstructions = paymentInstructionsDraft ?? (eventDetail?.payment_instructions || "");
 
   const { data: registrations, isLoading: loadingRegs } = useQuery<RegistrationsPayload>({
     queryKey: ["event-registrations", eventId, regStatus, regSearch],
@@ -186,6 +190,9 @@ function EventManageDetailInner({
         description: description.trim() || undefined,
         eligibility_policy: eligibilityPolicy,
         poster_url: posterUrl.trim() || undefined,
+        payment_qr_url: paymentQrUrl.trim() || undefined,
+        payment_upi_id: paymentUpiId.trim() || undefined,
+        payment_instructions: paymentInstructions.trim() || undefined,
       }),
     onSuccess: () => {
       setNotice("Event details updated.");
@@ -220,26 +227,15 @@ function EventManageDetailInner({
     },
   });
 
-  const submitMutation = useMutation({
-    mutationFn: () => api.post(`/api/v1/events/${eventId}/submit`),
+  const publishMutation = useMutation({
+    mutationFn: () => api.post(`/api/v1/events/${eventId}/publish`),
     onSuccess: () => {
-      setNotice("Event submitted for Super Admin publication approval.");
+      setNotice("Event published directly and is now live for students.");
       setErrMsg(null);
       qc.invalidateQueries({ queryKey: ["event-manage-detail", eventId] });
       qc.invalidateQueries({ queryKey: ["manage-events"] });
     },
-    onError: (e) => setErrMsg(e instanceof ApiClientError ? e.message : "Submit failed."),
-  });
-
-  const decideMutation = useMutation({
-    mutationFn: (decision: "APPROVE" | "REQUEST_CHANGES") =>
-      api.post(`/api/v1/events/${eventId}/approval`, { decision }),
-    onSuccess: () => {
-      setNotice("Approval decision recorded.");
-      setErrMsg(null);
-      qc.invalidateQueries({ queryKey: ["event-manage-detail", eventId] });
-      qc.invalidateQueries({ queryKey: ["manage-events"] });
-    },
+    onError: (e) => setErrMsg(e instanceof ApiClientError ? e.message : "Publish failed."),
   });
 
   const handlePosterUpload = async (file: File) => {
@@ -256,6 +252,23 @@ function EventManageDetailInner({
       setErrMsg(e instanceof ApiClientError ? e.message : "Poster upload failed.");
     } finally {
       setUploadingPoster(false);
+    }
+  };
+
+  const handlePaymentQrUpload = async (file: File) => {
+    setUploadingQr(true);
+    setErrMsg(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", "event-qr");
+      const res = await api.post<{ url: string }>("/api/v1/uploads/image", fd);
+      setPaymentQrUrl(res.url);
+      setNotice("Event Payment QR Code uploaded. Click Save Event Details to activate.");
+    } catch (e) {
+      setErrMsg(e instanceof ApiClientError ? e.message : "Payment QR upload failed.");
+    } finally {
+      setUploadingQr(false);
     }
   };
 
@@ -306,33 +319,17 @@ function EventManageDetailInner({
         {eventDetail && (
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={eventDetail.status} />
-            {(eventDetail.status === "DRAFT" || eventDetail.status === "CHANGES_REQUESTED") && (
+            {(eventDetail.status === "DRAFT" ||
+              eventDetail.status === "CHANGES_REQUESTED" ||
+              eventDetail.status === "PENDING_APPROVAL") && (
               <button
                 type="button"
-                onClick={() => submitMutation.mutate()}
-                disabled={submitMutation.isPending}
-                className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-4 py-1.5 text-xs font-bold text-black"
+                onClick={() => publishMutation.mutate()}
+                disabled={publishMutation.isPending}
+                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white"
               >
-                <Send className="h-3.5 w-3.5" /> Submit for Approval
+                <Check className="h-3.5 w-3.5" /> Publish Event
               </button>
-            )}
-            {canApprove && eventDetail.status === "PENDING_APPROVAL" && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => decideMutation.mutate("APPROVE")}
-                  className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white"
-                >
-                  <Check className="h-3.5 w-3.5" /> Approve &amp; Publish
-                </button>
-                <button
-                  type="button"
-                  onClick={() => decideMutation.mutate("REQUEST_CHANGES")}
-                  className="inline-flex items-center gap-1 rounded-full border border-red-500/40 px-4 py-1.5 text-xs font-bold text-red-500"
-                >
-                  <XCircle className="h-3.5 w-3.5" /> Request Changes
-                </button>
-              </>
             )}
           </div>
         )}
@@ -455,6 +452,46 @@ function EventManageDetailInner({
                 onChange={(e) => setDescription(e.target.value)}
                 className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-sm"
               />
+            </div>
+            <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#6b3df0]">
+                <QrCode className="h-4 w-4" /> Event-Specific Payment QR &amp; UPI Instructions
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold hover:border-[#6b3df0]">
+                  <Upload className="h-3.5 w-3.5 text-[#6b3df0]" />
+                  {uploadingQr ? "Uploading QR..." : paymentQrUrl ? "Replace Payment QR Code" : "Upload Payment QR Code"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handlePaymentQrUpload(f);
+                    }}
+                  />
+                </label>
+                <input
+                  value={paymentUpiId}
+                  onChange={(e) => setPaymentUpiId(e.target.value)}
+                  placeholder="Event UPI ID (optional)"
+                  className="min-h-[42px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
+                />
+              </div>
+              <input
+                value={paymentInstructions}
+                onChange={(e) => setPaymentInstructions(e.target.value)}
+                placeholder="Payment instructions displayed to students (optional)"
+                className="min-h-[40px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
+              />
+              {paymentQrUrl && (
+                <div className="flex items-center gap-3 pt-1">
+                  <img src={paymentQrUrl} alt="Event Payment QR preview" className="h-16 w-16 rounded-xl bg-white object-contain p-1" />
+                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                    Event-specific Payment QR active (Save Event Details to persist).
+                  </span>
+                </div>
+              )}
             </div>
             {exploreMeta?.venues && (
               <div className="text-[11px] text-[var(--text-secondary)]">
@@ -593,34 +630,47 @@ function EventManageDetailInner({
             </div>
           )}
 
-          {/* Centralized Payment QR & Attendee CSV Verification Strip */}
+          {/* Event Payment QR & Bank Statement Auto-Reconciliation */}
+          {eventDetail && (
+            <EventBankStatementUploader
+              eventId={eventId}
+              eventTitle={eventDetail.title}
+            />
+          )}
+
+          {/* Event Payment QR & Attendee CSV Verification Strip */}
           <div className="grid gap-4 lg:grid-cols-12">
-            {merchant && (
+            {(eventDetail?.payment_qr_url || merchant) && (
               <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#6b3df0]/25 bg-[#f3effd] p-5 dark:bg-[#20193a] sm:flex-row lg:col-span-5">
                 <div className="space-y-2">
                   <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#6b3df0] dark:text-[#b49eff]">
-                    <ShieldCheck className="h-4 w-4" /> Centralized Event Payment QR
+                    <ShieldCheck className="h-4 w-4" />
+                    {eventDetail?.payment_qr_url ? "Event Payment QR Code" : "Centralized Event Payment QR"}
                   </div>
-                  <div className="text-sm font-black">{merchant.merchant_display_name}</div>
+                  <div className="text-sm font-black">{merchant?.merchant_display_name || eventDetail?.organization_name}</div>
                   <div className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                    {merchant.merchant_upi_id}
+                    {eventDetail?.payment_upi_id || merchant?.merchant_upi_id || "Event UPI QR"}
                   </div>
                   <p className="text-[11px] text-[var(--text-secondary)]">
-                    Per SSN Lakshya policy, all paid event collections route through this official centralized QR.
-                    Super Admin Finance verifies bank credits before QR tickets mint.
+                    {eventDetail?.payment_instructions ||
+                      "Students scan this QR during paid checkout and submit their UTR for bank CSV reconciliation."}
                   </p>
                   {isSuperAdmin && (
                     <Link href="/super-admin/merchant" className="inline-block text-xs font-bold text-[#6b3df0] hover:underline">
-                      Update Official Merchant QR →
+                      Manage Central Merchant Config →
                     </Link>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center justify-center rounded-2xl bg-white p-3">
-                  {merchant.merchant_qr_url ? (
-                    <img src={merchant.merchant_qr_url} alt="Official Merchant QR" className="h-24 w-24 object-contain" />
-                  ) : (
+                  {(eventDetail?.payment_qr_url || merchant?.merchant_qr_url) ? (
+                    <img
+                      src={eventDetail?.payment_qr_url || merchant?.merchant_qr_url || ""}
+                      alt="Event Payment QR"
+                      className="h-24 w-24 object-contain"
+                    />
+                  ) : merchant ? (
                     <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(merchant.merchant_upi_id)}&pn=${encodeURIComponent(merchant.merchant_display_name)}&cu=INR`} size={96} />
-                  )}
+                  ) : null}
                 </div>
               </div>
             )}
@@ -628,7 +678,7 @@ function EventManageDetailInner({
             <form
               onSubmit={handleCsvVerify}
               className={`space-y-3 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm ${
-                merchant ? "lg:col-span-7" : "lg:col-span-12"
+                eventDetail?.payment_qr_url || merchant ? "lg:col-span-7" : "lg:col-span-12"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">

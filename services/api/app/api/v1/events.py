@@ -1,7 +1,7 @@
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +21,7 @@ from app.schemas.events import (
     TicketTypeCreate,
     TicketTypeResponse,
 )
-from app.services import event_service, member_service
+from app.services import event_service, member_service, reconciliation
 from app.services.rbac_service import user_has_permission
 
 router = APIRouter(prefix="/events", tags=["Events & Discovery"])
@@ -154,6 +154,27 @@ async def verify_event_registrations_csv(
     )
 
 
+@router.post("/{event_id}/bank-statement")
+async def upload_event_bank_statement_csv(
+    event_id: UUID,
+    file: UploadFile = File(...),
+    bank_profile: Optional[str] = Form(default="GENERIC"),
+    column_mapping_json: Optional[str] = Form(default=None),
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    raw_bytes = await file.read()
+    return await reconciliation.process_event_bank_statement_csv(
+        db,
+        event_id=event_id,
+        file_bytes=raw_bytes,
+        filename=file.filename or "bank-statement.csv",
+        column_mapping_json=column_mapping_json,
+        bank_profile=bank_profile,
+        actor=actor,
+    )
+
+
 @router.get("/{slug_or_id}", response_model=EventDetailResponse)
 async def get_event_detail(
     slug_or_id: str,
@@ -181,6 +202,16 @@ async def update_event(
     db: AsyncSession = Depends(get_db),
 ):
     ev = await event_service.update_event(db, event_id, payload, actor)
+    return event_service.to_event_summary(ev)
+
+
+@router.post("/{event_id}/publish", response_model=EventSummaryResponse)
+async def publish_event(
+    event_id: UUID,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ev = await event_service.publish_event(db, event_id, actor)
     return event_service.to_event_summary(ev)
 
 

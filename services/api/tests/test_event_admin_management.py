@@ -35,6 +35,7 @@ async def test_admin_event_manage_detail_registrations_and_csv_verification(clie
         json={
             "organization_id": ssn_acm["id"],
             "title": "Draft ACM Robotics Workshop",
+            "publish_immediately": False,
             "start_at": (now + timedelta(days=3)).isoformat(),
             "end_at": (now + timedelta(days=3, hours=3)).isoformat(),
             "ticket_types": [{"name": "Free Pass", "price_paise": 0, "total_capacity": 40}],

@@ -3128,6 +3128,62 @@
         }
       }
     },
+    "/api/v1/events/{event_id}/bank-statement": {
+      "post": {
+        "tags": [
+          "Events & Discovery"
+        ],
+        "summary": "Upload Event Bank Statement Csv",
+        "operationId": "upload_event_bank_statement_csv_api_v1_events__event_id__bank_statement_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_event_bank_statement_csv_api_v1_events__event_id__bank_statement_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/events/{slug_or_id}": {
       "get": {
         "tags": [
@@ -3209,6 +3265,54 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/publish": {
+      "post": {
+        "tags": [
+          "Events & Discovery"
+        ],
+        "summary": "Publish Event",
+        "operationId": "publish_event_api_v1_events__event_id__publish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -5967,6 +6071,43 @@
         ],
         "title": "Body_preview_csv_api_v1_finance_csv_imports_preview_post"
       },
+      "Body_upload_event_bank_statement_csv_api_v1_events__event_id__bank_statement_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "File"
+          },
+          "bank_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Profile",
+            "default": "GENERIC"
+          },
+          "column_mapping_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Mapping Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_event_bank_statement_csv_api_v1_events__event_id__bank_statement_post"
+      },
       "Body_upload_image_api_v1_uploads_image_post": {
         "properties": {
           "file": {
@@ -6852,6 +6993,40 @@
             ],
             "title": "Banner Url"
           },
+          "payment_qr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Qr Url"
+          },
+          "payment_upi_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Upi Id"
+          },
+          "payment_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Instructions"
+          },
           "start_at": {
             "type": "string",
             "format": "date-time",
@@ -6935,6 +7110,11 @@
             "title": "Visibility",
             "default": "PUBLIC"
           },
+          "publish_immediately": {
+            "type": "boolean",
+            "title": "Publish Immediately",
+            "default": true
+          },
           "ticket_types": {
             "items": {
               "$ref": "#/components/schemas/TicketTypeCreate"
@@ -7016,6 +7196,39 @@
               }
             ],
             "title": "Banner Url"
+          },
+          "payment_qr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Qr Url"
+          },
+          "payment_upi_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Upi Id"
+          },
+          "payment_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Instructions"
           },
           "category_name": {
             "anyOf": [
@@ -7414,6 +7627,39 @@
             ],
             "title": "Banner Url"
           },
+          "payment_qr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Qr Url"
+          },
+          "payment_upi_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Upi Id"
+          },
+          "payment_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Instructions"
+          },
           "category_name": {
             "anyOf": [
               {
@@ -7777,6 +8023,40 @@
               }
             ],
             "title": "Banner Url"
+          },
+          "payment_qr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Qr Url"
+          },
+          "payment_upi_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Upi Id"
+          },
+          "payment_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Instructions"
           },
           "start_at": {
             "anyOf": [

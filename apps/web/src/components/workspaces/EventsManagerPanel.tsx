@@ -3,15 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, QrCode, Send, Upload, Users, XCircle } from "lucide-react";
+import { Check, FileSpreadsheet, Plus, QrCode, Upload, Users } from "lucide-react";
 import { ApiClientError, formatPaiseToInr } from "@ssnsnuc/api-client";
 import type { EventSummary, ExploreResponse, OrganizationSummary } from "@ssnsnuc/shared-types";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers";
+import { EventBankStatementUploader } from "@/components/workspaces/EventBankStatementUploader";
 
 export function EventsManagerPanel({
-  titleHeading = "Events & Publication Approvals",
-  subtitle = "Create club events, configure ticket capacities, and manage publication approvals.",
+  titleHeading = "Club Events",
+  subtitle = "Create and publish events directly, configure tickets & payment QRs, and reconcile bank CSVs.",
   defaultShowBuilder = false,
   detailLinkPrefix = "/admin/events",
 }: {
@@ -20,10 +21,8 @@ export function EventsManagerPanel({
   defaultShowBuilder?: boolean;
   detailLinkPrefix?: string;
 }) {
-  const { user } = useAuth();
+  useAuth();
   const qc = useQueryClient();
-  const perms = new Set(user?.permissions || []);
-  const canApprove = perms.has("event:approve");
 
   const [showBuilder, setShowBuilder] = useState(defaultShowBuilder);
   const [title, setTitle] = useState("");
@@ -33,12 +32,18 @@ export function EventsManagerPanel({
   const [shortDesc, setShortDesc] = useState("");
   const [posterUrl, setPosterUrl] = useState("");
   const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [paymentQrUrl, setPaymentQrUrl] = useState("");
+  const [uploadingQr, setUploadingQr] = useState(false);
+  const [paymentUpiId, setPaymentUpiId] = useState("");
+  const [paymentInstructions, setPaymentInstructions] = useState("");
+  const [bankUploadEvent, setBankUploadEvent] = useState<{ id: string; title: string } | null>(null);
   const [eligibilityPolicy, setEligibilityPolicy] = useState("SSN_SNUC");
   const [startAt, setStartAt] = useState("");
   const [endAt, setEndAt] = useState("");
   const [ticketName, setTicketName] = useState("General Entry");
   const [priceRupees, setPriceRupees] = useState("0");
   const [capacity, setCapacity] = useState("100");
+  const [saveAsDraft, setSaveAsDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const { data: events, isLoading } = useQuery<EventSummary[]>({
@@ -67,7 +72,11 @@ export function EventsManagerPanel({
         title,
         short_description: shortDesc || undefined,
         poster_url: posterUrl || undefined,
+        payment_qr_url: paymentQrUrl || undefined,
+        payment_upi_id: paymentUpiId.trim() || undefined,
+        payment_instructions: paymentInstructions.trim() || undefined,
         eligibility_policy: eligibilityPolicy,
+        publish_immediately: !saveAsDraft,
         start_at: new Date(startAt).toISOString(),
         end_at: new Date(endAt).toISOString(),
         ticket_types: [
@@ -84,6 +93,9 @@ export function EventsManagerPanel({
       setTitle("");
       setShortDesc("");
       setPosterUrl("");
+      setPaymentQrUrl("");
+      setPaymentUpiId("");
+      setPaymentInstructions("");
       setError(null);
       qc.invalidateQueries({ queryKey: ["manage-events"] });
     },
@@ -92,14 +104,8 @@ export function EventsManagerPanel({
     },
   });
 
-  const submitMutation = useMutation({
-    mutationFn: (id: string) => api.post(`/api/v1/events/${id}/submit`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["manage-events"] }),
-  });
-
-  const decideMutation = useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: "APPROVE" | "REQUEST_CHANGES" | "REJECT" }) =>
-      api.post(`/api/v1/events/${id}/approval`, { decision }),
+  const publishMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/api/v1/events/${id}/publish`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["manage-events"] }),
   });
 
@@ -258,14 +264,76 @@ export function EventsManagerPanel({
               className="min-h-[42px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
             />
           </div>
-          <button
-            type="submit"
-            disabled={createEventMutation.isPending}
-            className="min-h-[42px] rounded-full bg-[#6b3df0] px-5 py-2 text-xs font-bold text-white"
-          >
-            {createEventMutation.isPending ? "Creating..." : "Save Draft Event"}
-          </button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#6b3df0]/40 bg-[#f3effd]/40 px-3 text-xs font-bold text-[#6b3df0] hover:border-[#6b3df0] dark:bg-[#20193a]/50">
+              <QrCode className="h-3.5 w-3.5" />
+              {uploadingQr ? "Uploading Payment QR..." : paymentQrUrl ? "Payment QR Code Uploaded (Replace)" : "Upload Payment QR Code (Paid Events)"}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setUploadingQr(true);
+                  try {
+                    const fd = new FormData();
+                    fd.append("file", f);
+                    fd.append("folder", "event-qr");
+                    const up = await api.post<{ url: string }>("/api/v1/uploads/image", fd);
+                    setPaymentQrUrl(up.url);
+                  } catch (err) {
+                    setError(err instanceof ApiClientError ? err.message : "Payment QR upload failed.");
+                  } finally {
+                    setUploadingQr(false);
+                  }
+                }}
+              />
+            </label>
+            <input
+              value={paymentUpiId}
+              onChange={(e) => setPaymentUpiId(e.target.value)}
+              placeholder="Event UPI ID (optional, falls back to official)"
+              className="min-h-[42px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+            />
+          </div>
+          <input
+            value={paymentInstructions}
+            onChange={(e) => setPaymentInstructions(e.target.value)}
+            placeholder="UPI payment instructions shown to students during checkout (optional)"
+            className="min-h-[42px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={saveAsDraft}
+                onChange={(e) => setSaveAsDraft(e.target.checked)}
+                className="h-4 w-4 rounded border-[var(--border)] accent-[#6b3df0]"
+              />
+              Save as Draft instead of publishing immediately
+            </label>
+            <button
+              type="submit"
+              disabled={createEventMutation.isPending}
+              className="min-h-[42px] rounded-full bg-[#6b3df0] px-5 py-2 text-xs font-bold text-white"
+            >
+              {createEventMutation.isPending
+                ? "Creating..."
+                : saveAsDraft
+                  ? "Save Draft Event"
+                  : "Create & Publish Event"}
+            </button>
+          </div>
         </form>
+      )}
+
+      {bankUploadEvent && (
+        <EventBankStatementUploader
+          eventId={bankUploadEvent.id}
+          eventTitle={bankUploadEvent.title}
+          onClose={() => setBankUploadEvent(null)}
+        />
       )}
 
       {isLoading ? (
@@ -291,6 +359,13 @@ export function EventsManagerPanel({
                   <span>{ev.total_available} available</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBankUploadEvent({ id: ev.id, title: ev.title })}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#6b3df0]/40 bg-[#f3effd]/50 px-3 py-1 text-xs font-bold text-[#6b3df0] dark:bg-[#20193a]"
+                  >
+                    <FileSpreadsheet className="h-3 w-3" /> Upload Bank Statement
+                  </button>
                   <Link
                     href={`${detailLinkPrefix}/${ev.id}?tab=registrations`}
                     className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold hover:border-[#6b3df0]"
@@ -303,32 +378,15 @@ export function EventsManagerPanel({
                   >
                     <QrCode className="h-3 w-3" /> Verify Entry
                   </Link>
-                  {(ev.status === "DRAFT" || ev.status === "CHANGES_REQUESTED") && (
+                  {(ev.status === "DRAFT" || ev.status === "CHANGES_REQUESTED" || ev.status === "PENDING_APPROVAL") && (
                     <button
                       type="button"
-                      onClick={() => submitMutation.mutate(ev.id)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-600 dark:text-amber-300"
+                      onClick={() => publishMutation.mutate(ev.id)}
+                      disabled={publishMutation.isPending}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-300"
                     >
-                      <Send className="h-3 w-3" /> Submit
+                      <Check className="h-3 w-3" /> Publish
                     </button>
-                  )}
-                  {canApprove && ev.status === "PENDING_APPROVAL" && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => decideMutation.mutate({ id: ev.id, decision: "APPROVE" })}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-300"
-                      >
-                        <Check className="h-3 w-3" /> Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => decideMutation.mutate({ id: ev.id, decision: "REQUEST_CHANGES" })}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-red-500/20 px-3 py-1 text-xs font-semibold text-red-600 dark:text-red-300"
-                      >
-                        <XCircle className="h-3 w-3" /> Changes
-                      </button>
-                    </>
                   )}
                 </div>
               </div>
@@ -365,6 +423,13 @@ export function EventsManagerPanel({
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setBankUploadEvent({ id: ev.id, title: ev.title })}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#6b3df0]/40 bg-[#f3effd]/60 px-2.5 py-1 text-xs font-bold text-[#6b3df0] hover:bg-[#e8e0fc] dark:bg-[#20193a]"
+                        >
+                          <FileSpreadsheet className="h-3 w-3" /> Upload Bank Statement
+                        </button>
                         <Link
                           href={`${detailLinkPrefix}/${ev.id}?tab=registrations`}
                           className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:border-[#6b3df0]"
@@ -377,32 +442,15 @@ export function EventsManagerPanel({
                         >
                           <QrCode className="h-3 w-3" /> Verify Entry
                         </Link>
-                        {(ev.status === "DRAFT" || ev.status === "CHANGES_REQUESTED") && (
+                        {(ev.status === "DRAFT" || ev.status === "CHANGES_REQUESTED" || ev.status === "PENDING_APPROVAL") && (
                           <button
                             type="button"
-                            onClick={() => submitMutation.mutate(ev.id)}
-                            className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-600 dark:text-amber-300"
+                            onClick={() => publishMutation.mutate(ev.id)}
+                            disabled={publishMutation.isPending}
+                            className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-300"
                           >
-                            <Send className="h-3 w-3" /> Submit
+                            <Check className="h-3 w-3" /> Publish
                           </button>
-                        )}
-                        {canApprove && ev.status === "PENDING_APPROVAL" && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => decideMutation.mutate({ id: ev.id, decision: "APPROVE" })}
-                              className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-300"
-                            >
-                              <Check className="h-3 w-3" /> Approve
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => decideMutation.mutate({ id: ev.id, decision: "REQUEST_CHANGES" })}
-                              className="inline-flex items-center gap-1 rounded-full bg-red-500/20 px-3 py-1 text-xs font-semibold text-red-600 dark:text-red-300"
-                            >
-                              <XCircle className="h-3 w-3" /> Changes
-                            </button>
-                          </>
                         )}
                       </div>
                     </td>
