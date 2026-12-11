@@ -97,14 +97,14 @@ export function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-4">
-            <Link href="/" className="flex shrink-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#6b3df0] text-sm font-black text-white shadow-md shadow-[#6b3df0]/25">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4 lg:flex-initial">
+            <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#6b3df0] text-sm font-black text-white shadow-md shadow-[#6b3df0]/25">
                 SL
               </div>
               <div className="min-w-0">
-                <div className="text-base font-black tracking-tight text-[var(--text-primary)]">
+                <div className="truncate text-sm font-black tracking-tight text-[var(--text-primary)] sm:text-base">
                   SSN SNUC
                 </div>
                 <div className="hidden text-[10px] font-semibold tracking-wider text-[var(--text-secondary)] sm:block">
@@ -136,7 +136,7 @@ export function Navbar() {
             />
           </form>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <nav className="hidden items-center gap-1 xl:flex" aria-label="Primary Navigation">
               {NAV_ITEMS.slice(0, 4).map((item) => {
                 const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
@@ -199,7 +199,7 @@ export function Navbar() {
                   )}
                 </button>
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-2xl">
+                  <div className="fixed left-4 right-4 top-[70px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
                     <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
                       <span className="text-xs font-bold">Notifications</span>
                       <Link
@@ -259,7 +259,7 @@ export function Navbar() {
                   }}
                   aria-expanded={menuOpen}
                   aria-label="Account menu"
-                  className="flex max-w-[165px] items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:border-[#6b3df0]/40 sm:max-w-[200px]"
+                  className="flex max-w-[108px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-semibold hover:border-[#6b3df0]/40 sm:max-w-[200px] sm:gap-2 sm:px-3"
                 >
                   <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
                   <span className="truncate">{user.profile?.full_name || user.username || user.email}</span>

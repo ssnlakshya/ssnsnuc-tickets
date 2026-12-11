@@ -112,7 +112,7 @@ export function FeaturedCarousel({ events }: { events: EventSummary[] }) {
           </div>
         </div>
 
-        <div className="relative min-h-[200px] overflow-hidden lg:col-span-5">
+        <div className="order-first relative aspect-[16/9] w-full overflow-hidden lg:order-last lg:col-span-5 lg:aspect-auto lg:min-h-[200px]">
           {art ? (
             <img src={art} alt={active.title} className="h-full w-full object-cover" />
           ) : (

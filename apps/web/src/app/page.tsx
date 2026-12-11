@@ -47,12 +47,13 @@ function EventSection({ title, events, href }: { title: string; events: EventSum
           </Link>
         )}
       </div>
-      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
+      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
         {events.slice(0, 4).map((ev) => (
-          <div key={ev.id} className="w-[68vw] max-w-[265px] shrink-0 snap-start sm:w-auto sm:max-w-none">
+          <div key={ev.id} className="w-[70vw] max-w-[252px] shrink-0 snap-start sm:w-auto sm:max-w-none">
             <EventCard event={ev} />
           </div>
         ))}
+        <div className="w-0.5 shrink-0 sm:hidden" aria-hidden="true" />
       </div>
     </section>
   );
@@ -95,10 +96,10 @@ export default function ExplorePage() {
     : [];
 
   return (
-    <div className="space-y-8 sm:space-y-10">
+    <div className="space-y-6 sm:space-y-10">
       {/* Horizontal Category Navigation */}
       <div className="-mx-4 border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:mx-0 sm:rounded-2xl sm:border sm:px-5">
-        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
+        <div className="no-scrollbar flex scroll-px-4 items-center gap-1 overflow-x-auto">
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.key;
