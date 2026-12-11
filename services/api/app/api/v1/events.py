@@ -1,7 +1,7 @@
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -115,6 +115,43 @@ async def list_saved_events(
         )
     ).scalars().all()
     return [event_service.to_event_summary(e) for e in events]
+
+
+@router.get("/{event_id}/manage-detail", response_model=EventDetailResponse)
+async def get_event_manage_detail(
+    event_id: UUID,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await event_service.get_event_detail_for_manager(db, event_id, actor)
+
+
+@router.get("/{event_id}/registrations")
+async def get_event_registrations(
+    event_id: UUID,
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    q: Optional[str] = Query(default=None),
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await event_service.list_event_registrations(db, event_id, actor, status_filter=status_filter, q=q)
+
+
+@router.post("/{event_id}/registrations/verify-csv")
+async def verify_event_registrations_csv(
+    event_id: UUID,
+    file: UploadFile = File(...),
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    raw_bytes = await file.read()
+    return await event_service.verify_event_registrations_csv(
+        db,
+        event_id,
+        raw_bytes,
+        file.filename or "attendees.csv",
+        actor,
+    )
 
 
 @router.get("/{slug_or_id}", response_model=EventDetailResponse)

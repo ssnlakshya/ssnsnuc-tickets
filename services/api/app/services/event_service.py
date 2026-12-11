@@ -1,4 +1,6 @@
+import csv
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from typing import List, Optional, Tuple
 from uuid import UUID
 
@@ -6,7 +8,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.exceptions import AppError, ConflictError, NotFoundError
+from app.core.exceptions import AppError, ConflictError, ForbiddenError, NotFoundError
 from app.models.event import (
     Event,
     EventApprovalHistory,
@@ -24,6 +26,8 @@ from app.models.event import (
 from app.models.festival import Festival
 from app.models.identity import User
 from app.models.organization import Organization
+from app.models.payment import PaymentAttempt
+from app.models.ticketing import Booking, BookingItem, Ticket, TicketCheckIn
 from app.schemas.events import (
     EventApprovalDecision,
     EventCreate,
@@ -36,7 +40,7 @@ from app.schemas.events import (
 )
 from app.services.audit_service import record_audit_log
 from app.services.organization_service import slugify, to_org_summary
-from app.services.rbac_service import require_scoped_permission
+from app.services.rbac_service import require_scoped_permission, user_has_permission
 
 
 def _utc(dt: Optional[datetime]) -> Optional[datetime]:
@@ -372,18 +376,13 @@ async def get_event_by_id_loaded(db: AsyncSession, event_id: UUID) -> Event:
     return ev
 
 
-async def get_event_detail_by_slug_or_id(db: AsyncSession, slug_or_id: str, user: Optional[User] = None) -> EventDetailResponse:
-    stmt = select(Event).options(*_event_load_options())
-    try:
-        uid = UUID(slug_or_id)
-        stmt = stmt.where(Event.id == uid)
-    except ValueError:
-        stmt = stmt.where(Event.slug == slug_or_id)
-
-    ev = (await db.execute(stmt)).scalar_one_or_none()
-    if not ev or (ev.status not in {"PUBLISHED", "REGISTRATION_CLOSED", "COMPLETED"}):
-        raise NotFoundError("Published event not found.")
-
+async def _build_event_detail_response(
+    db: AsyncSession,
+    ev: Event,
+    user: Optional[User] = None,
+    *,
+    include_inactive_tickets: bool = False,
+) -> EventDetailResponse:
     summary = to_event_summary(ev)
     tickets = [
         TicketTypeResponse(
@@ -406,7 +405,7 @@ async def get_event_detail_by_slug_or_id(db: AsyncSession, slug_or_id: str, user
             is_active=t.is_active,
         )
         for t in ev.ticket_types
-        if t.is_visible and t.is_active
+        if include_inactive_tickets or (t.is_visible and t.is_active)
     ]
 
     active_form = next((f for f in ev.registration_forms if f.is_active), None)
@@ -461,6 +460,279 @@ async def get_event_detail_by_slug_or_id(db: AsyncSession, slug_or_id: str, user
         related_events=related,
         is_saved=is_saved,
     )
+
+
+async def get_event_detail_by_slug_or_id(db: AsyncSession, slug_or_id: str, user: Optional[User] = None) -> EventDetailResponse:
+    stmt = select(Event).options(*_event_load_options())
+    try:
+        uid = UUID(slug_or_id)
+        stmt = stmt.where(Event.id == uid)
+    except ValueError:
+        stmt = stmt.where(Event.slug == slug_or_id)
+
+    ev = (await db.execute(stmt)).scalar_one_or_none()
+    if not ev or (ev.status not in {"PUBLISHED", "REGISTRATION_CLOSED", "COMPLETED"}):
+        raise NotFoundError("Published event not found.")
+    return await _build_event_detail_response(db, ev, user)
+
+
+async def get_event_detail_for_manager(db: AsyncSession, event_id: UUID, actor: User) -> EventDetailResponse:
+    ev = await get_event_by_id_loaded(db, event_id)
+    can_approve = await user_has_permission(db, actor.id, "event:approve", organization_id=ev.organization_id)
+    can_edit = await user_has_permission(
+        db, actor.id, "event:edit", organization_id=ev.organization_id, event_id=ev.id
+    )
+    can_view_att = await user_has_permission(
+        db, actor.id, "attendee:view", organization_id=ev.organization_id, event_id=ev.id
+    )
+    if not (can_approve or can_edit or can_view_att):
+        raise ForbiddenError("You do not have permission to manage this event.")
+    return await _build_event_detail_response(db, ev, actor, include_inactive_tickets=True)
+
+
+async def _load_event_registrations_context(db: AsyncSession, event_id: UUID):
+    bookings = list(
+        (
+            await db.execute(
+                select(Booking)
+                .options(
+                    selectinload(Booking.items).selectinload(BookingItem.ticket_type),
+                    selectinload(Booking.attendees),
+                    selectinload(Booking.tickets).selectinload(Ticket.check_ins),
+                )
+                .where(Booking.event_id == event_id)
+                .order_by(Booking.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    booking_ids = [b.id for b in bookings]
+    attempts_by_booking: dict[UUID, PaymentAttempt] = {}
+    if booking_ids:
+        att_rows = list(
+            (
+                await db.execute(
+                    select(PaymentAttempt)
+                    .where(PaymentAttempt.booking_id.in_(booking_ids))
+                    .order_by(PaymentAttempt.created_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for att in att_rows:
+            if att.booking_id not in attempts_by_booking:
+                attempts_by_booking[att.booking_id] = att
+    return bookings, attempts_by_booking
+
+
+async def list_event_registrations(
+    db: AsyncSession,
+    event_id: UUID,
+    actor: User,
+    *,
+    status_filter: Optional[str] = None,
+    q: Optional[str] = None,
+) -> dict:
+    ev = (await db.execute(select(Event).where(Event.id == event_id))).scalar_one_or_none()
+    if not ev:
+        raise NotFoundError("Event not found.")
+    await require_scoped_permission(db, actor.id, "attendee:view", organization_id=ev.organization_id, event_id=ev.id)
+
+    bookings, attempts_by_booking = await _load_event_registrations_context(db, event_id)
+    query_lower = q.strip().lower() if q and q.strip() else None
+
+    rows = []
+    confirmed_revenue_paise = 0
+    summary_counts = {
+        "total_registrations": 0,
+        "confirmed": 0,
+        "pending_verification": 0,
+        "pending_payment": 0,
+        "cancelled": 0,
+        "checked_in": 0,
+    }
+
+    for b in bookings:
+        att = attempts_by_booking.get(b.id)
+        primary = b.attendees[0] if b.attendees else None
+        attendee_name = primary.full_name if primary else "Attendee"
+        attendee_email = primary.email if primary else ""
+        attendee_inst = primary.institution if primary else ""
+        tier_names = ", ".join(it.ticket_type.name for it in b.items if it.ticket_type) or "Ticket"
+        qty = sum(it.quantity for it in b.items)
+        ticket_refs = [t.ticket_reference for t in b.tickets]
+        checked_in = any(any(not ci.is_reversed for ci in t.check_ins) for t in b.tickets)
+
+        summary_counts["total_registrations"] += 1
+        if b.status == "CONFIRMED":
+            summary_counts["confirmed"] += 1
+            confirmed_revenue_paise += b.total_amount_paise
+        elif b.status == "PENDING_VERIFICATION":
+            summary_counts["pending_verification"] += 1
+        elif b.status == "PENDING_PAYMENT":
+            summary_counts["pending_payment"] += 1
+        elif b.status == "CANCELLED":
+            summary_counts["cancelled"] += 1
+        if checked_in:
+            summary_counts["checked_in"] += 1
+
+        if status_filter and b.status != status_filter:
+            continue
+        if query_lower:
+            haystack = " ".join(
+                [
+                    b.booking_reference,
+                    attendee_name,
+                    attendee_email or "",
+                    att.submitted_utr_normalized or "" if att else "",
+                    *ticket_refs,
+                ]
+            ).lower()
+            if query_lower not in haystack:
+                continue
+
+        rows.append(
+            {
+                "booking_id": str(b.id),
+                "booking_reference": b.booking_reference,
+                "booking_type": b.booking_type,
+                "booking_status": b.status,
+                "total_amount_paise": b.total_amount_paise,
+                "ticket_quantity": qty,
+                "tier_names": tier_names,
+                "attendee_name": attendee_name,
+                "attendee_email": attendee_email,
+                "institution": attendee_inst,
+                "is_team_booking": b.is_team_booking,
+                "team_name": b.team_name,
+                "payment_attempt_status": att.status if att else None,
+                "submitted_utr": (att.submitted_utr_normalized or att.returned_utr_normalized) if att else None,
+                "ticket_references": ticket_refs,
+                "checked_in": checked_in,
+                "created_at": b.created_at.isoformat(),
+                "confirmed_at": b.confirmed_at.isoformat() if b.confirmed_at else None,
+            }
+        )
+
+    summary_counts["confirmed_revenue_paise"] = confirmed_revenue_paise
+    return {"event_id": str(ev.id), "event_title": ev.title, "summary": summary_counts, "items": rows}
+
+
+async def verify_event_registrations_csv(
+    db: AsyncSession,
+    event_id: UUID,
+    file_bytes: bytes,
+    filename: str,
+    actor: User,
+) -> dict:
+    """
+    Read-only CSV attendee/reference verifier for Event Heads.
+    Matches uploaded rows against the event's registrations & tickets without confirming unpaid bookings.
+    """
+    ev = (await db.execute(select(Event).where(Event.id == event_id))).scalar_one_or_none()
+    if not ev:
+        raise NotFoundError("Event not found.")
+    await require_scoped_permission(db, actor.id, "attendee:view", organization_id=ev.organization_id, event_id=ev.id)
+
+    if not file_bytes:
+        raise AppError("EMPTY_CSV", "Uploaded CSV file is empty.")
+    if len(file_bytes) > 5 * 1024 * 1024:
+        raise AppError("CSV_TOO_LARGE", "CSV file must not exceed 5 MB.")
+
+    try:
+        text_data = file_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text_data = file_bytes.decode("latin-1")
+
+    reader = csv.DictReader(StringIO(text_data))
+    if not reader.fieldnames:
+        raise AppError("INVALID_CSV", "CSV header row is missing.")
+
+    bookings, attempts_by_booking = await _load_event_registrations_context(db, event_id)
+    by_booking_ref = {}
+    by_ticket_ref = {}
+    by_email = {}
+    by_utr = {}
+
+    for b in bookings:
+        att = attempts_by_booking.get(b.id)
+        primary = b.attendees[0] if b.attendees else None
+        email_val = (primary.email or "").strip().lower() if primary else ""
+        utr_val = ((att.submitted_utr_normalized or att.returned_utr_normalized) if att else "") or ""
+        info = {
+            "booking_reference": b.booking_reference,
+            "booking_status": b.status,
+            "attendee_name": primary.full_name if primary else "Attendee",
+            "attendee_email": email_val,
+            "ticket_references": [t.ticket_reference for t in b.tickets],
+            "submitted_utr": utr_val or None,
+        }
+        by_booking_ref[b.booking_reference.upper()] = info
+        if email_val:
+            by_email[email_val] = info
+        if utr_val:
+            by_utr[utr_val.upper()] = info
+        for t in b.tickets:
+            by_ticket_ref[t.ticket_reference.upper()] = info
+
+    results = []
+    counts = {"total_rows": 0, "matched_confirmed": 0, "matched_pending_verification": 0, "matched_other": 0, "unmatched": 0}
+
+    for idx, raw_row in enumerate(reader, start=1):
+        if idx > 1000:
+            break
+        norm_row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw_row.items()}
+        ticket_val = norm_row.get("ticket ref") or norm_row.get("ticket_reference") or norm_row.get("ticket_ref") or ""
+        booking_val = norm_row.get("booking ref") or norm_row.get("booking_reference") or norm_row.get("booking_ref") or ""
+        email_val = (norm_row.get("email") or norm_row.get("attendee_email") or "").lower()
+        utr_val = (norm_row.get("utr") or norm_row.get("utr_number") or norm_row.get("reference") or "").upper()
+
+        match = None
+        match_reason = "No matching booking, ticket reference, email, or UTR found"
+        if ticket_val and ticket_val.upper() in by_ticket_ref:
+            match = by_ticket_ref[ticket_val.upper()]
+            match_reason = f"Matched Ticket Ref ({ticket_val.upper()})"
+        elif booking_val and booking_val.upper() in by_booking_ref:
+            match = by_booking_ref[booking_val.upper()]
+            match_reason = f"Matched Booking Ref ({booking_val.upper()})"
+        elif utr_val and utr_val in by_utr:
+            match = by_utr[utr_val]
+            match_reason = f"Matched Submitted UTR ({utr_val})"
+        elif email_val and email_val in by_email:
+            match = by_email[email_val]
+            match_reason = f"Matched Attendee Email ({email_val})"
+
+        counts["total_rows"] += 1
+        if not match:
+            row_status = "UNMATCHED"
+            counts["unmatched"] += 1
+        elif match["booking_status"] == "CONFIRMED":
+            row_status = "CONFIRMED"
+            counts["matched_confirmed"] += 1
+        elif match["booking_status"] in {"PENDING_VERIFICATION", "PENDING_PAYMENT"}:
+            row_status = "PENDING_FINANCE_VERIFICATION"
+            counts["matched_pending_verification"] += 1
+        else:
+            row_status = match["booking_status"]
+            counts["matched_other"] += 1
+
+        results.append(
+            {
+                "row_number": idx,
+                "verification_status": row_status,
+                "match_reason": match_reason,
+                "booking_reference": match["booking_reference"] if match else (booking_val or None),
+                "booking_status": match["booking_status"] if match else None,
+                "attendee_name": match["attendee_name"] if match else (norm_row.get("attendee name") or norm_row.get("name") or None),
+                "attendee_email": match["attendee_email"] if match else (email_val or None),
+                "ticket_reference": match["ticket_references"][0] if (match and match["ticket_references"]) else (ticket_val or None),
+                "submitted_utr": match["submitted_utr"] if match else (utr_val or None),
+            }
+        )
+
+    return {"filename": filename, "summary": counts, "rows": results[:200]}
 
 
 async def search_published_events(

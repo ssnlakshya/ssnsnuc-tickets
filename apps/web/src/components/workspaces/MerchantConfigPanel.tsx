@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CreditCard, History, Lock } from "lucide-react";
+import { CreditCard, History, Lock, Upload } from "lucide-react";
 import { ApiClientError } from "@ssnsnuc/api-client";
 import { api } from "@/lib/api";
 
@@ -23,6 +23,8 @@ export function MerchantConfigPanel() {
   const [displayName, setDisplayName] = useState("");
   const [upiId, setUpiId] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [merchantQrUrl, setMerchantQrUrl] = useState("");
+  const [uploadingQr, setUploadingQr] = useState(false);
   const [environment, setEnvironment] = useState<"DEVELOPMENT" | "PRODUCTION">("DEVELOPMENT");
   const [reauthPassword, setReauthPassword] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -46,6 +48,7 @@ export function MerchantConfigPanel() {
         body: JSON.stringify({
           merchant_display_name: displayName,
           merchant_upi_id: upiId,
+          merchant_qr_url: merchantQrUrl || undefined,
           payment_instructions: instructions || undefined,
           environment,
         }),
@@ -82,11 +85,20 @@ export function MerchantConfigPanel() {
               {active.environment}
             </span>
           </div>
-          <div className="mt-3 text-lg font-black">{active.merchant_display_name}</div>
-          <div className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400">{active.merchant_upi_id}</div>
-          {active.payment_instructions && (
-            <p className="mt-2 text-xs text-[var(--text-secondary)]">{active.payment_instructions}</p>
-          )}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="text-lg font-black">{active.merchant_display_name}</div>
+              <div className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400">{active.merchant_upi_id}</div>
+              {active.payment_instructions && (
+                <p className="mt-2 text-xs text-[var(--text-secondary)]">{active.payment_instructions}</p>
+              )}
+            </div>
+            {active.merchant_qr_url && (
+              <div className="rounded-2xl bg-white p-2 shadow-sm">
+                <img src={active.merchant_qr_url} alt="Active Merchant UPI QR" className="h-24 w-24 object-contain" />
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -126,12 +138,39 @@ export function MerchantConfigPanel() {
             <option value="PRODUCTION">PRODUCTION</option>
           </select>
         </div>
-        <input
-          value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
-          placeholder="Student payment instructions (optional)"
-          className="min-h-[42px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
-        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            placeholder="Student payment instructions (optional)"
+            className="min-h-[42px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+          />
+          <label className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold hover:border-[#6b3df0]">
+            <Upload className="h-3.5 w-3.5 text-[#6b3df0]" />
+            {uploadingQr ? "Uploading QR..." : merchantQrUrl ? "Official Merchant QR Uploaded" : "Upload Official Merchant QR Image (Optional)"}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                setUploadingQr(true);
+                try {
+                  const fd = new FormData();
+                  fd.append("file", f);
+                  fd.append("folder", "merchant-qr");
+                  const res = await api.post<{ url: string }>("/api/v1/uploads/image", fd);
+                  setMerchantQrUrl(res.url);
+                } catch (err) {
+                  setErr(err instanceof ApiClientError ? err.message : "Failed to upload QR image.");
+                } finally {
+                  setUploadingQr(false);
+                }
+              }}
+            />
+          </label>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <input
             required

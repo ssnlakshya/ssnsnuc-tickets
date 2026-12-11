@@ -39,6 +39,30 @@ function resolveSafeDestination(user: User, rawRedirect: string | null): string 
   return user.workspaces?.default_route || "/";
 }
 
+const PORTAL_META: Record<
+  string,
+  { badge: string; title: string; subtitle: string; placeholder: string }
+> = {
+  student: {
+    badge: "Student Login",
+    title: "Student Login",
+    subtitle: "Sign in to discover campus events, book passes, and view your digital QR tickets.",
+    placeholder: "student@gmail.com or username",
+  },
+  admin: {
+    badge: "Admin Login",
+    title: "Admin Login",
+    subtitle: "Sign in with your Club Admin or Club Member credentials to manage events and check-ins.",
+    placeholder: "club-admin-username or email",
+  },
+  "super-admin": {
+    badge: "Super Admin Login",
+    title: "Super Admin Login",
+    subtitle: "Sign in with your Super Admin credentials for platform governance and UPI verification.",
+    placeholder: "super-admin-username or email",
+  },
+};
+
 function LoginInner() {
   const router = useRouter();
   const params = useSearchParams();
@@ -55,6 +79,13 @@ function LoginInner() {
   const googleEnabled = Boolean(providers?.google_oauth_enabled);
 
   const redirectParam = params.get("redirect");
+  const portalKey = params.get("portal") || "";
+  const portalMeta = PORTAL_META[portalKey] ?? {
+    badge: "SSN SNUC Tickets",
+    title: "Sign in to your account",
+    subtitle: "One unified login for Students, Club Members, Club Heads, and Super Admins.",
+    placeholder: "student@gmail.com or club-username",
+  };
 
   const {
     register,
@@ -99,11 +130,11 @@ function LoginInner() {
     <div className="mx-auto max-w-md py-10">
       <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm sm:p-8">
         <div className="inline-flex rounded-full bg-[#f3effd] px-3 py-1 text-[11px] font-bold text-[#6b3df0] dark:bg-[#20193a] dark:text-[#b49eff]">
-          SSN SNUC Tickets
+          {portalMeta.badge}
         </div>
-        <h1 className="mt-3 text-2xl font-black tracking-tight">Sign in to your account</h1>
+        <h1 className="mt-3 text-2xl font-black tracking-tight">{portalMeta.title}</h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          One unified login for Students, Club Members, Club Heads, and Super Admins.
+          {portalMeta.subtitle}
         </p>
 
         {serverError && (
@@ -160,7 +191,7 @@ function LoginInner() {
               type="text"
               autoComplete="username"
               {...register("identifier")}
-              placeholder="student@gmail.com or club-username"
+              placeholder={portalMeta.placeholder}
               className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent)]"
             />
             {errors.identifier && <p className="mt-1 text-xs text-red-500">{errors.identifier.message}</p>}

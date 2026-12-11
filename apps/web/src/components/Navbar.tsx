@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -49,6 +49,26 @@ export function Navbar() {
   const [queryText, setQueryText] = useState("");
   const [notifOpen, setNotifOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [loginMenuOpen, setLoginMenuOpen] = useState(false);
+  const loginMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!loginMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (loginMenuRef.current && !loginMenuRef.current.contains(e.target as Node)) {
+        setLoginMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLoginMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [loginMenuOpen]);
 
   const { data: notifications } = useQuery<NotificationItem[]>({
     queryKey: ["my-notifications"],
@@ -329,13 +349,58 @@ export function Navbar() {
                 )}
               </div>
             ) : (
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 text-xs font-bold text-[var(--text-primary)] transition hover:border-[#6b3df0] hover:text-[#6b3df0]"
-              >
-                <User className="h-3.5 w-3.5" />
-                Login
-              </Link>
+              <div ref={loginMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMenuOpen((prev) => !prev);
+                    setNotifOpen(false);
+                  }}
+                  aria-expanded={loginMenuOpen}
+                  aria-haspopup="menu"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 text-xs font-bold text-[var(--text-primary)] transition hover:border-[#6b3df0] hover:text-[#6b3df0]"
+                >
+                  <User className="h-3.5 w-3.5" />
+                  Login
+                  <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                </button>
+
+                {loginMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Login options"
+                    className="absolute right-0 mt-2 w-56 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2 shadow-2xl"
+                  >
+                    <Link
+                      href="/login?portal=student"
+                      role="menuitem"
+                      onClick={() => setLoginMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg)] hover:text-[#6b3df0]"
+                    >
+                      <User className="h-3.5 w-3.5 text-[#6b3df0]" />
+                      Student Login
+                    </Link>
+                    <Link
+                      href="/login?portal=admin"
+                      role="menuitem"
+                      onClick={() => setLoginMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg)] hover:text-[#6b3df0]"
+                    >
+                      <LayoutDashboard className="h-3.5 w-3.5 text-[#6b3df0]" />
+                      Admin Login
+                    </Link>
+                    <Link
+                      href="/login?portal=super-admin"
+                      role="menuitem"
+                      onClick={() => setLoginMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg)] hover:text-[#6b3df0]"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#6b3df0]" />
+                      Super Admin Login
+                    </Link>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>

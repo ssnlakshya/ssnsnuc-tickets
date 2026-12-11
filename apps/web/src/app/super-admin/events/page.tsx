@@ -7,7 +7,7 @@ export default function SuperAdminEventsPage() {
     <EventsManagerPanel
       titleHeading="Events & Publication Approvals"
       subtitle="Review submitted club events, approve publications, or request changes."
-      detailLinkPrefix="/admin/events"
+      detailLinkPrefix="/super-admin/events"
     />
   );
 }

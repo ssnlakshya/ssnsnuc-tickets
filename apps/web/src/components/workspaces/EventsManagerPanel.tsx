@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, Send, XCircle } from "lucide-react";
+import { Check, Plus, QrCode, Send, Upload, Users, XCircle } from "lucide-react";
 import { ApiClientError, formatPaiseToInr } from "@ssnsnuc/api-client";
 import type { EventSummary, ExploreResponse, OrganizationSummary } from "@ssnsnuc/shared-types";
 import { api } from "@/lib/api";
@@ -31,6 +31,9 @@ export function EventsManagerPanel({
   const [categoryId, setCategoryId] = useState("");
   const [venueId, setVenueId] = useState("");
   const [shortDesc, setShortDesc] = useState("");
+  const [posterUrl, setPosterUrl] = useState("");
+  const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [eligibilityPolicy, setEligibilityPolicy] = useState("SSN_SNUC");
   const [startAt, setStartAt] = useState("");
   const [endAt, setEndAt] = useState("");
   const [ticketName, setTicketName] = useState("General Entry");
@@ -63,6 +66,8 @@ export function EventsManagerPanel({
         venue_id: venueId || undefined,
         title,
         short_description: shortDesc || undefined,
+        poster_url: posterUrl || undefined,
+        eligibility_policy: eligibilityPolicy,
         start_at: new Date(startAt).toISOString(),
         end_at: new Date(endAt).toISOString(),
         ticket_types: [
@@ -78,6 +83,7 @@ export function EventsManagerPanel({
       setShowBuilder(false);
       setTitle("");
       setShortDesc("");
+      setPosterUrl("");
       setError(null);
       qc.invalidateQueries({ queryKey: ["manage-events"] });
     },
@@ -190,6 +196,43 @@ export function EventsManagerPanel({
             placeholder="Short summary"
             className="min-h-[42px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
           />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <select
+              value={eligibilityPolicy}
+              onChange={(e) => setEligibilityPolicy(e.target.value)}
+              className="min-h-[42px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+            >
+              <option value="SSN_SNUC">SSN &amp; SNUC Students</option>
+              <option value="SSN_ONLY">SSN Students Only</option>
+              <option value="SNUC_ONLY">SNUC Students Only</option>
+              <option value="ALL_INCLUDING_EXTERNAL">Open to External Attendees</option>
+            </select>
+            <label className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold hover:border-[#6b3df0]">
+              <Upload className="h-3.5 w-3.5 text-[#6b3df0]" />
+              {uploadingPoster ? "Uploading Poster..." : posterUrl ? "Poster Ready (Replace)" : "Upload Event Poster (Optional)"}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setUploadingPoster(true);
+                  try {
+                    const fd = new FormData();
+                    fd.append("file", f);
+                    fd.append("folder", "posters");
+                    const up = await api.post<{ url: string }>("/api/v1/uploads/image", fd);
+                    setPosterUrl(up.url);
+                  } catch (err) {
+                    setError(err instanceof ApiClientError ? err.message : "Poster upload failed.");
+                  } finally {
+                    setUploadingPoster(false);
+                  }
+                }}
+              />
+            </label>
+          </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <input
               required
@@ -248,6 +291,18 @@ export function EventsManagerPanel({
                   <span>{ev.total_available} available</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={`${detailLinkPrefix}/${ev.id}?tab=registrations`}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold hover:border-[#6b3df0]"
+                  >
+                    <Users className="h-3 w-3 text-[#6b3df0]" /> Registrations
+                  </Link>
+                  <Link
+                    href={`${detailLinkPrefix}/${ev.id}?tab=scanner`}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#f3effd] px-3 py-1 text-xs font-semibold text-[#6b3df0] dark:bg-[#20193a]"
+                  >
+                    <QrCode className="h-3 w-3" /> Verify Entry
+                  </Link>
                   {(ev.status === "DRAFT" || ev.status === "CHANGES_REQUESTED") && (
                     <button
                       type="button"
@@ -309,7 +364,19 @@ export function EventsManagerPanel({
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <div className="inline-flex gap-2">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        <Link
+                          href={`${detailLinkPrefix}/${ev.id}?tab=registrations`}
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:border-[#6b3df0]"
+                        >
+                          <Users className="h-3 w-3 text-[#6b3df0]" /> Registrations
+                        </Link>
+                        <Link
+                          href={`${detailLinkPrefix}/${ev.id}?tab=scanner`}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#f3effd] px-2.5 py-1 text-xs font-semibold text-[#6b3df0] dark:bg-[#20193a]"
+                        >
+                          <QrCode className="h-3 w-3" /> Verify Entry
+                        </Link>
                         {(ev.status === "DRAFT" || ev.status === "CHANGES_REQUESTED") && (
                           <button
                             type="button"
