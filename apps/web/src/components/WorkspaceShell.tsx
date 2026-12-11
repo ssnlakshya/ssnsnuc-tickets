@@ -152,9 +152,8 @@ export function WorkspaceShell({
 
   return (
     <div className="flex min-h-screen bg-[var(--bg)]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] lg:flex">
-        <div className="flex items-center justify-between border-b border-[var(--border)] p-5">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 self-start flex-col border-r border-[var(--border)] bg-[var(--surface)] lg:flex">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] p-5">
           <Link href={rootHref} className="min-w-0">
             <div className="text-[11px] font-black tracking-widest text-[#6b3df0]">{badgeTitle}</div>
             <div className="truncate text-base font-black tracking-tight">SSN SNUC Tickets</div>
@@ -163,13 +162,13 @@ export function WorkspaceShell({
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {links.map((item) => {
             const Icon = item.icon;
             const active =
@@ -185,14 +184,14 @@ export function WorkspaceShell({
                     : "text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)]"
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                {item.label}
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="border-t border-[var(--border)] p-4">
+        <div className="shrink-0 border-t border-[var(--border)] p-4">
           <div className="truncate text-xs font-bold">{user.profile?.full_name || user.username || user.email}</div>
           <div className="truncate text-[11px] font-medium text-[var(--text-secondary)]">
             {Array.from(new Set(user.roles.map((r) => r.role_name))).join(", ")}
@@ -215,7 +214,6 @@ export function WorkspaceShell({
         </div>
       </aside>
 
-      {/* Main Content + Mobile Header */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)]/95 px-4 backdrop-blur-md lg:hidden">
           <div className="min-w-0">
