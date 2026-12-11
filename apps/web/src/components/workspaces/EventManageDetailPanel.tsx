@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -113,35 +113,25 @@ function EventManageDetailInner({
       ? initialTabParam
       : "overview";
 
-  const [tab, setTab] = useState<EventTab>(initialTab);
+  const [selectedTab, setTab] = useState<EventTab | null>(null);
+  const tab = selectedTab ?? initialTab;
   const { user } = useAuth();
   const qc = useQueryClient();
   const perms = new Set(user?.permissions || []);
   const canApprove = perms.has("event:approve");
   const isSuperAdmin = Boolean(user?.workspaces?.super_admin);
 
-  useEffect(() => {
-    if (
-      initialTabParam === "overview" ||
-      initialTabParam === "registrations" ||
-      initialTabParam === "operations" ||
-      initialTabParam === "scanner"
-    ) {
-      setTab(initialTabParam);
-    }
-  }, [initialTabParam]);
-
   const [regSearch, setRegSearch] = useState("");
   const [regStatus, setRegStatus] = useState("");
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [csvResult, setCsvResult] = useState<CsvVerifyResult | null>(null);
 
-  // Event Edit State
-  const [title, setTitle] = useState("");
-  const [shortDesc, setShortDesc] = useState("");
-  const [description, setDescription] = useState("");
-  const [eligibilityPolicy, setEligibilityPolicy] = useState("SSN_SNUC");
-  const [posterUrl, setPosterUrl] = useState("");
+  // Event Edit State (derived defaults avoid synchronous setState inside effects)
+  const [titleDraft, setTitle] = useState<string | null>(null);
+  const [shortDescDraft, setShortDesc] = useState<string | null>(null);
+  const [descriptionDraft, setDescription] = useState<string | null>(null);
+  const [eligibilityPolicyDraft, setEligibilityPolicy] = useState<string | null>(null);
+  const [posterUrlDraft, setPosterUrl] = useState<string | null>(null);
   const [uploadingPoster, setUploadingPoster] = useState(false);
 
   // Add Ticket Tier State
@@ -157,14 +147,11 @@ function EventManageDetailInner({
     queryFn: () => api.get<EventDetail>(`/api/v1/events/${eventId}/manage-detail`),
   });
 
-  useEffect(() => {
-    if (!eventDetail) return;
-    setTitle(eventDetail.title || "");
-    setShortDesc(eventDetail.short_description || "");
-    setDescription(eventDetail.description || "");
-    setEligibilityPolicy(eventDetail.eligibility_policy || "SSN_SNUC");
-    setPosterUrl(eventDetail.poster_url || "");
-  }, [eventDetail]);
+  const title = titleDraft ?? (eventDetail?.title || "");
+  const shortDesc = shortDescDraft ?? (eventDetail?.short_description || "");
+  const description = descriptionDraft ?? (eventDetail?.description || "");
+  const eligibilityPolicy = eligibilityPolicyDraft ?? (eventDetail?.eligibility_policy || "SSN_SNUC");
+  const posterUrl = posterUrlDraft ?? (eventDetail?.poster_url || "");
 
   const { data: registrations, isLoading: loadingRegs } = useQuery<RegistrationsPayload>({
     queryKey: ["event-registrations", eventId, regStatus, regSearch],
@@ -494,11 +481,15 @@ function EventManageDetailInner({
                       <span>{tt.name}</span>
                       <span className="text-[#6b3df0]">{tt.price_paise === 0 ? "FREE" : formatPaiseToInr(tt.price_paise)}</span>
                     </div>
-                    <div className="mt-1.5 grid grid-cols-4 gap-1 text-[11px] text-[var(--text-secondary)]">
-                      <span>Avail: <strong>{tt.available_count}</strong></span>
-                      <span>Res: <strong>{tt.reserved_count ?? 0}</strong></span>
-                      <span>Pend: <strong>{tt.pending_verification_count ?? 0}</strong></span>
-                      <span>Conf: <strong>{tt.confirmed_count ?? 0}</strong></span>
+                    <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] text-[var(--text-secondary)] sm:grid-cols-4">
+                      <span>Available: <strong>{tt.available_count}</strong></span>
+                      <span title="Seats currently locked in an unpaid 15-min checkout">
+                        Unpaid Hold: <strong>{tt.reserved_count ?? 0}</strong>
+                      </span>
+                      <span title="Paid bookings awaiting Finance verification">
+                        Pending Verify: <strong>{tt.pending_verification_count ?? 0}</strong>
+                      </span>
+                      <span>Confirmed: <strong>{tt.confirmed_count ?? 0}</strong></span>
                     </div>
                   </div>
                 ))}
@@ -509,33 +500,51 @@ function EventManageDetailInner({
                   e.preventDefault();
                   addTierMutation.mutate();
                 }}
-                className="mt-4 space-y-2.5 border-t border-[var(--border)] pt-4"
+                className="mt-4 space-y-3 border-t border-[var(--border)] pt-4"
               >
                 <div className="text-xs font-bold">Add Ticket Tier</div>
-                <input
-                  required
-                  value={tierName}
-                  onChange={(e) => setTierName(e.target.value)}
-                  placeholder="Tier name (e.g. Early Bird, VIP)"
-                  className="min-h-[40px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs"
-                />
-                <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="tier-name-input" className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                    Tier Name *
+                  </label>
                   <input
-                    type="number"
-                    min="0"
-                    value={tierPriceInr}
-                    onChange={(e) => setTierPriceInr(e.target.value)}
-                    placeholder="Price INR (0=Free)"
-                    className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs"
+                    id="tier-name-input"
+                    required
+                    value={tierName}
+                    onChange={(e) => setTierName(e.target.value)}
+                    placeholder="e.g. Early Bird, VIP"
+                    className="min-h-[40px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs"
                   />
-                  <input
-                    type="number"
-                    min="1"
-                    value={tierCap}
-                    onChange={(e) => setTierCap(e.target.value)}
-                    placeholder="Capacity"
-                    className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs"
-                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label htmlFor="tier-price-input" className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                      Price (₹, 0 = Free)
+                    </label>
+                    <input
+                      id="tier-price-input"
+                      type="number"
+                      min="0"
+                      value={tierPriceInr}
+                      onChange={(e) => setTierPriceInr(e.target.value)}
+                      placeholder="0"
+                      className="min-h-[40px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tier-capacity-input" className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                      Capacity (Seats)
+                    </label>
+                    <input
+                      id="tier-capacity-input"
+                      type="number"
+                      min="1"
+                      value={tierCap}
+                      onChange={(e) => setTierCap(e.target.value)}
+                      placeholder="50"
+                      className="min-h-[40px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs"
+                    />
+                  </div>
                 </div>
                 <button
                   type="submit"

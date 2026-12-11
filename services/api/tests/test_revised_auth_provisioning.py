@@ -28,7 +28,7 @@ async def test_super_admin_club_provisioning_password_change_and_session_revocat
     )
     assert denied.status_code == 403
 
-    # Super Admin creates Music Club + official username-based Club Admin account (no Gmail required)
+    # Super Admin creates Music Club + official Club Admin account (email compulsory)
     created = await client.post(
         "/api/v1/super-admin/clubs",
         headers={"Authorization": f"Bearer {sa_token}"},
@@ -39,6 +39,7 @@ async def test_super_admin_club_provisioning_password_change_and_session_revocat
             "institution": "SSN",
             "description": "Campus vocal and instrumental collective",
             "admin_full_name": "Music Club Head",
+            "admin_email": "music.head@ssn.edu.in",
             "admin_username": "music-club-head",
             "temporary_password": "TempClubPass@2026!",
         },
@@ -48,6 +49,37 @@ async def test_super_admin_club_provisioning_password_change_and_session_revocat
     club_id = club_data["id"]
     admin_user_id = club_data["admin_account"]["user_id"]
     assert club_data["admin_account"]["must_change_password"] is True
+
+    # Missing email when adding Club Admin is rejected cleanly (422 validation)
+    missing_email = await client.post(
+        f"/api/v1/super-admin/clubs/{club_id}/accounts",
+        headers={"Authorization": f"Bearer {sa_token}"},
+        json={"full_name": "No Email Admin", "username": "noemail-head"},
+    )
+    assert missing_email.status_code == 422
+
+    # Promoting an existing student by email updates their role cleanly WITHOUT creating a duplicate User row
+    before_count = len((await db_session.execute(select(User).where(User.email == "student@ssn.edu.in"))).scalars().all())
+    assert before_count == 1
+    promoted = await client.post(
+        f"/api/v1/super-admin/clubs/{club_id}/accounts",
+        headers={"Authorization": f"Bearer {sa_token}"},
+        json={"full_name": "Aarav Krishnan", "email": "student@ssn.edu.in"},
+    )
+    assert promoted.status_code == 201
+    assert promoted.json()["promoted_existing_user"] is True
+    after_rows = (await db_session.execute(select(User).where(User.email == "student@ssn.edu.in"))).scalars().all()
+    assert len(after_rows) == 1
+
+    # Promoted student retains STUDENT role + gains CLUB ADMIN access using existing password
+    promoted_login = await client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "student@ssn.edu.in", "password": "Student@2026!"},
+    )
+    assert promoted_login.status_code == 200
+    assert promoted_login.json()["user"]["workspaces"]["admin"] is True
+    assert promoted_login.json()["user"]["workspaces"]["student"] is True
+    assert promoted_login.json()["user"]["must_change_password"] is False
 
     # Club Admin logs in using username (no Gmail!)
     club_login = await client.post(

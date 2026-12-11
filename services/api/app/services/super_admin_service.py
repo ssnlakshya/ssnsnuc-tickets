@@ -137,12 +137,12 @@ async def create_club_with_optional_admin(
     )
 
     admin_account_summary = None
-    if temporary_password and (admin_email or admin_username):
+    if admin_email or admin_username or temporary_password or admin_full_name:
         admin_account_summary = await _provision_club_admin_internal(
             db,
             org=org,
             full_name=admin_full_name or f"{org.name} Club Head",
-            email=admin_email,
+            email=str(admin_email) if admin_email else None,
             username=admin_username,
             temporary_password=temporary_password,
             is_active=True,
@@ -169,51 +169,67 @@ async def _provision_club_admin_internal(
     full_name: str,
     email: Optional[str],
     username: Optional[str],
-    temporary_password: str,
+    temporary_password: Optional[str],
     is_active: bool,
     actor: User,
 ) -> dict:
-    norm_username = username.strip().lower() if username and username.strip() else None
     norm_email = email.strip().lower() if email and email.strip() else None
-    if not norm_email and not norm_username:
-        raise AppError("IDENTIFIER_REQUIRED", "Provide either an official club email or a username.")
+    norm_username = username.strip().lower() if username and username.strip() else None
+    if norm_username and "@" in norm_username:
+        if not norm_email:
+            norm_email = norm_username
+        norm_username = None
 
-    if not norm_email and norm_username:
-        norm_email = f"{norm_username}@club.ssnsnuc.local"
+    if not norm_email:
+        raise AppError("EMAIL_REQUIRED", "Official email address is compulsory when provisioning a Club Admin.")
 
-    conds = [User.email == norm_email]
+    existing = (await db.execute(select(User).options(selectinload(User.profile)).where(User.email == norm_email))).scalar_one_or_none()
     if norm_username:
-        conds.append(User.username == norm_username)
+        username_owner = (await db.execute(select(User).where(User.username == norm_username))).scalar_one_or_none()
+        if username_owner and (not existing or username_owner.id != existing.id):
+            raise ConflictError("This username is already assigned to another account.", code="USERNAME_TAKEN")
 
-    existing = (await db.execute(select(User).where(or_(*conds)))).scalar_one_or_none()
+    promoted_existing = False
     if existing:
-        raise ConflictError(
-            "An account with this email or username already exists.",
-            code="ACCOUNT_ALREADY_EXISTS",
+        user = existing
+        promoted_existing = True
+        if is_active:
+            user.is_active = True
+            user.is_suspended = False
+        if norm_username and not user.username:
+            user.username = norm_username
+        if not user.profile:
+            org_inst = org.institution if org.institution in {"SSN", "SNUC"} else "SSN"
+            db.add(UserProfile(user_id=user.id, full_name=full_name.strip(), institution=org_inst))
+            await db.flush()
+    else:
+        if not temporary_password or len(temporary_password) < 8:
+            raise AppError(
+                "PASSWORD_REQUIRED",
+                "Temporary password (minimum 8 characters) is required when creating a new Club Admin account.",
+            )
+        user = User(
+            email=norm_email,
+            username=norm_username,
+            password_hash=hash_password(temporary_password),
+            is_email_verified=True,
+            is_institutionally_verified=False,
+            must_change_password=True,
+            is_active=is_active,
+            is_suspended=False,
         )
+        db.add(user)
+        await db.flush()
 
-    user = User(
-        email=norm_email,
-        username=norm_username,
-        password_hash=hash_password(temporary_password),
-        is_email_verified=True,
-        is_institutionally_verified=False,
-        must_change_password=True,
-        is_active=is_active,
-        is_suspended=False,
-    )
-    db.add(user)
-    await db.flush()
-
-    org_inst = org.institution if org.institution in {"SSN", "SNUC"} else "SSN"
-    db.add(
-        UserProfile(
-            user_id=user.id,
-            full_name=full_name.strip(),
-            institution=org_inst,
+        org_inst = org.institution if org.institution in {"SSN", "SNUC"} else "SSN"
+        db.add(
+            UserProfile(
+                user_id=user.id,
+                full_name=full_name.strip(),
+                institution=org_inst,
+            )
         )
-    )
-    await db.flush()
+        await db.flush()
 
     assignment = await assign_role_to_user(
         db,
@@ -223,22 +239,56 @@ async def _provision_club_admin_internal(
         organization_id=org.id,
     )
 
+    existing_member = (
+        await db.execute(
+            select(OrganizationMember).where(
+                OrganizationMember.organization_id == org.id,
+                OrganizationMember.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing_member:
+        existing_member.is_active = True
+        existing_member.role_title = "Club Head"
+    else:
+        db.add(OrganizationMember(organization_id=org.id, user_id=user.id, role_title="Club Head", is_active=True))
+
     await record_audit_log(
         db,
-        action="CLUB_ADMIN_PROVISIONED",
+        action="CLUB_ADMIN_PROMOTED_EXISTING_USER" if promoted_existing else "CLUB_ADMIN_PROVISIONED",
         entity_type="user",
         entity_id=str(user.id),
         actor_user_id=actor.id,
         organization_id=org.id,
         after_json={
             "email": norm_email,
-            "username": norm_username,
+            "username": user.username,
             "organization_id": str(org.id),
-            "must_change_password": True,
+            "promoted_existing_user": promoted_existing,
+            "must_change_password": user.must_change_password,
         },
     )
 
-    if norm_email and not norm_email.endswith(".local"):
+    display_name = existing.profile.full_name if (existing and existing.profile) else full_name.strip()
+    if promoted_existing:
+        await enqueue_notification(
+            db,
+            user_id=user.id,
+            recipient_email=norm_email,
+            event_type="CLUB_ADMIN_PROVISIONED",
+            template_id="CLUB_ADMIN_PROVISIONED",
+            title=f"Club Admin Access Granted — {org.name}",
+            subject=f"You are now a Club Admin for {org.name} — SSN SNUC Tickets",
+            body_paragraphs=[
+                f"Hi {display_name},",
+                f"Your existing SSN SNUC Tickets account ({norm_email}) has been granted Club Admin privileges for {org.name}.",
+                "Sign in with your existing password to access the Club Admin Dashboard alongside your Student features.",
+            ],
+            cta_label="Open Club Admin Dashboard",
+            cta_url=f"{get_settings().WEB_URL.rstrip('/')}/admin",
+            dedup_key=f"club-admin-promoted:{user.id}:{org.id}",
+        )
+    else:
         await enqueue_notification(
             db,
             user_id=user.id,
@@ -248,7 +298,7 @@ async def _provision_club_admin_internal(
             title=f"Club Admin Access Provisioned — {org.name}",
             subject=f"Club Admin access provisioned for {org.name} — SSN SNUC Tickets",
             body_paragraphs=[
-                f"Hi {full_name.strip()},",
+                f"Hi {display_name},",
                 f"An official Club Admin account has been provisioned for {org.name} on SSN SNUC Tickets.",
                 "Obtain your temporary credential directly from the SSN Lakshya Super Admin and change your password immediately after your first login.",
             ],
@@ -260,11 +310,12 @@ async def _provision_club_admin_internal(
     return {
         "assignment_id": str(assignment.id),
         "user_id": str(user.id),
-        "full_name": full_name.strip(),
+        "full_name": display_name,
         "email": norm_email,
-        "username": norm_username,
+        "username": user.username,
         "is_active": user.is_active,
         "must_change_password": user.must_change_password,
+        "promoted_existing_user": promoted_existing,
     }
 
 
@@ -275,7 +326,7 @@ async def provision_club_admin_account(
     full_name: str,
     email: Optional[str],
     username: Optional[str],
-    temporary_password: str,
+    temporary_password: Optional[str],
     is_active: bool,
     actor: User,
 ) -> dict:

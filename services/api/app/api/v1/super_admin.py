@@ -33,16 +33,16 @@ class SuperAdminCreateClubRequest(BaseModel):
     contact_email: Optional[EmailStr] = None
     is_active: bool = True
     admin_full_name: Optional[str] = Field(default=None, max_length=160)
-    admin_email: Optional[str] = Field(default=None, max_length=255)
+    admin_email: Optional[EmailStr] = None
     admin_username: Optional[str] = Field(default=None, max_length=80)
     temporary_password: Optional[str] = Field(default=None, min_length=8, max_length=128)
 
 
 class ProvisionClubAdminRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=160)
-    email: Optional[str] = Field(default=None, max_length=255)
+    email: EmailStr
     username: Optional[str] = Field(default=None, max_length=80)
-    temporary_password: str = Field(min_length=8, max_length=128)
+    temporary_password: Optional[str] = Field(default=None, min_length=8, max_length=128)
     is_active: bool = True
 
 

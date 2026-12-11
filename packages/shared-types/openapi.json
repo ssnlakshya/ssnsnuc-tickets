@@ -9583,15 +9583,8 @@
             "title": "Full Name"
           },
           "email": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 255
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "format": "email",
             "title": "Email"
           },
           "username": {
@@ -9607,9 +9600,16 @@
             "title": "Username"
           },
           "temporary_password": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 8,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Temporary Password"
           },
           "is_active": {
@@ -9621,7 +9621,7 @@
         "type": "object",
         "required": [
           "full_name",
-          "temporary_password"
+          "email"
         ],
         "title": "ProvisionClubAdminRequest"
       },
@@ -10216,7 +10216,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 255
+                "format": "email"
               },
               {
                 "type": "null"

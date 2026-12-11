@@ -70,7 +70,7 @@ export default function SuperAdminClubsPage() {
 
   const createClubMutation = useMutation({
     mutationFn: () =>
-      api.post("/api/v1/super-admin/clubs", {
+      api.post<{ admin_account?: { promoted_existing_user?: boolean } }>("/api/v1/super-admin/clubs", {
         name,
         slug: slug || undefined,
         org_type: orgType,
@@ -83,7 +83,7 @@ export default function SuperAdminClubsPage() {
         admin_username: adminUsername || undefined,
         temporary_password: tempPassword || undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setShowCreate(false);
       setName("");
       setSlug("");
@@ -95,7 +95,11 @@ export default function SuperAdminClubsPage() {
       setAdminUsername("");
       setTempPassword("");
       setErr(null);
-      setBanner("Club created and Club Admin provisioned securely.");
+      setBanner(
+        res?.admin_account?.promoted_existing_user
+          ? "Club created and existing student account promoted to Club Admin (keeps existing password)."
+          : "Club created and Club Admin provisioned securely."
+      );
       qc.invalidateQueries({ queryKey: ["sa-clubs"] });
     },
     onError: (e) => setErr(e instanceof ApiClientError ? e.message : "Could not create club."),
@@ -103,20 +107,24 @@ export default function SuperAdminClubsPage() {
 
   const addAccountMutation = useMutation({
     mutationFn: (clubId: string) =>
-      api.post(`/api/v1/super-admin/clubs/${clubId}/accounts`, {
+      api.post<{ promoted_existing_user?: boolean }>(`/api/v1/super-admin/clubs/${clubId}/accounts`, {
         full_name: extraName,
-        email: extraEmail || undefined,
-        username: extraUsername || undefined,
-        temporary_password: extraTempPass,
+        email: extraEmail.trim(),
+        username: extraUsername.trim() || undefined,
+        temporary_password: extraTempPass.trim() || undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setAddingToClubId(null);
       setExtraName("");
       setExtraEmail("");
       setExtraUsername("");
       setExtraTempPass("");
       setErr(null);
-      setBanner("Club Admin account provisioned. Password change will be required on first login.");
+      setBanner(
+        res?.promoted_existing_user
+          ? "Existing student account updated with Club Admin role for this club (existing password retained)."
+          : "Club Admin account provisioned. Password change will be required on first login."
+      );
       qc.invalidateQueries({ queryKey: ["sa-clubs"] });
     },
     onError: (e) => setErr(e instanceof ApiClientError ? e.message : "Could not provision Club Admin."),
@@ -232,32 +240,39 @@ export default function SuperAdminClubsPage() {
 
           <div className="border-t border-[var(--border)] pt-4">
             <div className="text-xs font-extrabold uppercase tracking-wider text-[#6b3df0]">
-              Initial Club Admin Credentials (No Gmail Required)
+              Initial Club Head Account (Email Compulsory)
             </div>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Enter an existing student&apos;s email to promote their role directly, or enter a new email with a temporary password.
+            </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-4">
               <input
+                type="email"
+                required
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="Club Head Email *"
+                className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm"
+              />
+              <input
+                required
                 value={adminFullName}
                 onChange={(e) => setAdminFullName(e.target.value)}
-                placeholder="Club Head Name"
+                placeholder="Club Head Full Name *"
                 className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm"
               />
               <input
                 value={adminUsername}
                 onChange={(e) => setAdminUsername(e.target.value)}
-                placeholder="Username (e.g. music-head)"
-                className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm"
-              />
-              <input
-                value={adminEmail}
-                onChange={(e) => setAdminEmail(e.target.value)}
-                placeholder="Official Email (optional)"
+                placeholder="Username (optional, no @)"
                 className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm"
               />
               <input
                 type="password"
+                minLength={8}
                 value={tempPassword}
                 onChange={(e) => setTempPassword(e.target.value)}
-                placeholder="Temporary password (min 8)"
+                placeholder="Temp password (new accounts)"
                 className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -349,34 +364,39 @@ export default function SuperAdminClubsPage() {
                 >
                   <input
                     required
+                    type="email"
+                    value={extraEmail}
+                    onChange={(e) => setExtraEmail(e.target.value)}
+                    placeholder="Email *"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
+                  />
+                  <input
+                    required
                     value={extraName}
                     onChange={(e) => setExtraName(e.target.value)}
-                    placeholder="Club Head Name"
+                    placeholder="Club Head Name *"
                     className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
                   />
                   <input
                     value={extraUsername}
                     onChange={(e) => setExtraUsername(e.target.value)}
-                    placeholder="Username"
+                    placeholder="Username (optional)"
                     className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
                   />
                   <input
-                    value={extraEmail}
-                    onChange={(e) => setExtraEmail(e.target.value)}
-                    placeholder="Official Email (optional)"
-                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
-                  />
-                  <input
-                    required
                     type="password"
                     minLength={8}
                     value={extraTempPass}
                     onChange={(e) => setExtraTempPass(e.target.value)}
-                    placeholder="Temp Password (min 8)"
+                    placeholder="Temp Password (if new user)"
                     className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
                   />
-                  <button type="submit" className="rounded-full bg-[#6b3df0] px-4 py-2 text-xs font-bold text-white">
-                    Provision
+                  <button
+                    type="submit"
+                    disabled={addAccountMutation.isPending}
+                    className="rounded-full bg-[#6b3df0] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    {addAccountMutation.isPending ? "Saving..." : "Assign / Provision"}
                   </button>
                 </form>
               )}
