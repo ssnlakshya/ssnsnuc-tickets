@@ -4,7 +4,6 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { QRCodeSVG } from "qrcode.react";
 import {
   Activity,
   ArrowLeft,
@@ -20,7 +19,7 @@ import {
 } from "lucide-react";
 import { ApiClientError, formatPaiseToInr } from "@ssnsnuc/api-client";
 import type { EventDetail, ExploreResponse } from "@ssnsnuc/shared-types";
-import { api, API_BASE } from "@/lib/api";
+import { api, API_BASE, resolveMediaUrl } from "@/lib/api";
 import { useAuth } from "@/components/providers";
 import { OperationsSummaryPanel } from "@/components/workspaces/OperationsSummaryPanel";
 import { QrScannerPanel } from "@/components/workspaces/QrScannerPanel";
@@ -86,14 +85,6 @@ interface CsvVerifyResult {
   }>;
 }
 
-interface MerchantConfigInfo {
-  merchant_display_name: string;
-  merchant_upi_id: string;
-  merchant_qr_url?: string | null;
-  payment_instructions?: string | null;
-  version: number;
-}
-
 function EventManageDetailInner({
   eventId,
   backHref,
@@ -115,7 +106,7 @@ function EventManageDetailInner({
   const [tab, setTab] = useState<EventTab>(initialTab);
   const { user } = useAuth();
   const qc = useQueryClient();
-  const isSuperAdmin = Boolean(user?.workspaces?.super_admin);
+  void user;
 
   useEffect(() => {
     if (
@@ -182,12 +173,6 @@ function EventManageDetailInner({
       );
     },
     enabled: tab === "registrations" || tab === "overview",
-  });
-
-  const { data: merchant } = useQuery<MerchantConfigInfo>({
-    queryKey: ["active-merchant-readonly"],
-    queryFn: () => api.get<MerchantConfigInfo>("/api/v1/payments/merchant"),
-    enabled: Boolean(eventDetail && !eventDetail.is_free),
   });
 
   const { data: exploreMeta } = useQuery<ExploreResponse>({
@@ -499,7 +484,7 @@ function EventManageDetailInner({
               />
               {paymentQrUrl && (
                 <div className="flex items-center gap-3 pt-1">
-                  <img src={paymentQrUrl} alt="Event Payment QR preview" className="h-16 w-16 rounded-xl bg-white object-contain p-1" />
+                  <img src={resolveMediaUrl(paymentQrUrl)} alt="Event Payment QR preview" className="h-16 w-16 rounded-xl bg-white object-contain p-1" />
                   <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
                     Event-specific Payment QR active (Save Event Details to persist).
                   </span>
@@ -631,45 +616,42 @@ function EventManageDetailInner({
 
           {/* Event Payment QR & Attendee CSV Verification Strip */}
           <div className="grid gap-4 lg:grid-cols-12">
-            {(eventDetail?.payment_qr_url || merchant) && (
+            {eventDetail && (
               <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#6b3df0]/25 bg-[#f3effd] p-5 dark:bg-[#20193a] sm:flex-row lg:col-span-5">
                 <div className="space-y-2">
                   <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#6b3df0] dark:text-[#b49eff]">
                     <ShieldCheck className="h-4 w-4" />
-                    {eventDetail?.payment_qr_url ? "Event Payment QR Code" : "Centralized Event Payment QR"}
+                    Event Payment QR Code
                   </div>
-                  <div className="text-sm font-black">{merchant?.merchant_display_name || eventDetail?.organization_name}</div>
-                  <div className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                    {eventDetail?.payment_upi_id || merchant?.merchant_upi_id || "Event UPI QR"}
-                  </div>
-                  <p className="text-[11px] text-[var(--text-secondary)]">
-                    {eventDetail?.payment_instructions ||
-                      "Students scan this QR during paid checkout and submit their UTR for bank CSV reconciliation."}
-                  </p>
-                  {isSuperAdmin && (
-                    <Link href="/super-admin/merchant" className="inline-block text-xs font-bold text-[#6b3df0] hover:underline">
-                      Manage Central Merchant Config →
-                    </Link>
+                  <div className="text-sm font-black">{eventDetail.organization_name}</div>
+                  {eventDetail.payment_upi_id && (
+                    <div className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      {eventDetail.payment_upi_id}
+                    </div>
                   )}
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    {eventDetail.payment_qr_url
+                      ? eventDetail.payment_instructions ||
+                        "Students scan this event-specific QR during paid checkout and submit their UTR for bank CSV reconciliation."
+                      : "No Payment QR uploaded yet. Upload your event's UPI Payment QR Code under Event Details before accepting paid bookings."}
+                  </p>
                 </div>
-                <div className="flex shrink-0 items-center justify-center rounded-2xl bg-white p-3">
-                  {(eventDetail?.payment_qr_url || merchant?.merchant_qr_url) ? (
+                {eventDetail.payment_qr_url ? (
+                  <div className="flex shrink-0 items-center justify-center rounded-2xl bg-white p-3">
                     <img
-                      src={eventDetail?.payment_qr_url || merchant?.merchant_qr_url || ""}
+                      src={resolveMediaUrl(eventDetail.payment_qr_url)}
                       alt="Event Payment QR"
                       className="h-24 w-24 object-contain"
                     />
-                  ) : merchant ? (
-                    <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(merchant.merchant_upi_id)}&pn=${encodeURIComponent(merchant.merchant_display_name)}&cu=INR`} size={96} />
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
               </div>
             )}
 
             <form
               onSubmit={handleCsvVerify}
               className={`space-y-3 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm ${
-                eventDetail?.payment_qr_url || merchant ? "lg:col-span-7" : "lg:col-span-12"
+                eventDetail ? "lg:col-span-7" : "lg:col-span-12"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">

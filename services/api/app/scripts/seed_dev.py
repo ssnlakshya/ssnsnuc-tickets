@@ -1,5 +1,8 @@
 import asyncio
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import qrcode
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,8 +39,18 @@ from app.models.identity import (
 )
 from app.models.operations import FeatureFlag, SystemPolicy
 from app.models.organization import EventStaffAssignment, Organization, OrganizationMember, OrganizationSetting
-from app.services.merchant_service import get_active_merchant_config
 from app.services.rbac_service import assign_role_to_user
+
+
+def _ensure_event_qr_image(slug: str, upi_id: str, payee_name: str) -> str:
+    rel_key = f"ssnsnuc-public/event-qr/{slug}.png"
+    target = Path("uploads_local") / rel_key
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        uri = f"upi://pay?pa={upi_id}&pn={payee_name}&cu=INR"
+        img = qrcode.make(uri)
+        img.save(target)
+    return f"/static/uploads/{rel_key}"
 
 
 async def seed_rbac_and_policies(db: AsyncSession) -> None:
@@ -142,6 +155,19 @@ async def seed_dev_users(db: AsyncSession) -> dict[str, User]:
 
 async def seed_dev_ecosystem(db: AsyncSession, users_by_email: dict[str, User]) -> None:
     if (await db.execute(select(Organization).where(Organization.slug == "ssn-acm"))).scalar_one_or_none():
+        # Ensure existing seeded paid events also have event-specific Payment QR codes
+        for slug, upi_id, label in [
+            ("instincts-pro-night-resonance", "ssnmusic.instincts@sbi", "SSN Music Club"),
+            ("system-design-bootcamp", "ssnacm.workshops@sbi", "SSN ACM Chapter"),
+        ]:
+            existing_ev = (await db.execute(select(Event).where(Event.slug == slug))).scalar_one_or_none()
+            if existing_ev and not existing_ev.payment_qr_url:
+                existing_ev.payment_qr_url = _ensure_event_qr_image(slug, upi_id, label)
+                existing_ev.payment_upi_id = existing_ev.payment_upi_id or upi_id
+                existing_ev.payment_instructions = (
+                    existing_ev.payment_instructions
+                    or "Scan the event's UPI QR code using any UPI app, pay the exact amount, and submit your 12-digit UTR."
+                )
         return
 
     categories_data = [
@@ -271,6 +297,9 @@ async def seed_dev_ecosystem(db: AsyncSession, users_by_email: dict[str, User]) 
             "festival": instincts,
             "day": day2,
             "team": False,
+            "payment_upi_id": "ssnmusic.instincts@sbi",
+            "payment_qr_url": _ensure_event_qr_image("instincts-pro-night-resonance", "ssnmusic.instincts@sbi", "SSN Music Club"),
+            "payment_instructions": "Scan the SSN Music Club QR code via GPay, PhonePe, or Paytm and submit your 12-digit UTR.",
             "tickets": [("Early Bird Pass", 29900, 300), ("VIP Front Stage", 59900, 80)],
         },
         {
@@ -301,6 +330,9 @@ async def seed_dev_ecosystem(db: AsyncSession, users_by_email: dict[str, User]) 
             "end": now + timedelta(days=5, hours=17),
             "featured": False,
             "team": False,
+            "payment_upi_id": "ssnacm.workshops@sbi",
+            "payment_qr_url": _ensure_event_qr_image("system-design-bootcamp", "ssnacm.workshops@sbi", "SSN ACM Chapter"),
+            "payment_instructions": "Pay using the SSN ACM Chapter event QR and enter your 12-digit UTR for verification.",
             "tickets": [("Workshop Pass", 14900, 150)],
         },
     ]
@@ -323,6 +355,9 @@ async def seed_dev_ecosystem(db: AsyncSession, users_by_email: dict[str, User]) 
             contact_email=item["org"].contact_email,
             poster_url=item["poster"],
             banner_url=item["poster"],
+            payment_qr_url=item.get("payment_qr_url"),
+            payment_upi_id=item.get("payment_upi_id"),
+            payment_instructions=item.get("payment_instructions"),
             start_at=item["start"],
             end_at=item["end"],
             reg_open_at=now - timedelta(days=2),
@@ -396,7 +431,6 @@ async def run_seed() -> None:
         await seed_rbac_and_policies(db)
         users_by_email = await seed_dev_users(db)
         await seed_dev_ecosystem(db, users_by_email)
-        await get_active_merchant_config(db)
         await db.commit()
     print("Development seed completed successfully.")
 

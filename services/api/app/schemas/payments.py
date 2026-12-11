@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.schemas.bookings import AttendeeInput, BookingLineItemInput
+from app.schemas.bookings import AttendeeInput, BookingItemSummary, BookingLineItemInput
 
 
 class MerchantConfigCreate(BaseModel):
@@ -88,7 +88,17 @@ class BookingPaymentStatusResponse(BaseModel):
     booking_reference: str
     booking_status: str
     event_id: Optional[UUID] = None
+    event_slug: Optional[str] = None
     event_title: Optional[str] = None
+    event_poster_url: Optional[str] = None
+    event_venue_name: Optional[str] = None
+    event_start_at: Optional[datetime] = None
+    organization_name: Optional[str] = None
+    buyer_name: Optional[str] = None
+    buyer_email: Optional[str] = None
+    buyer_phone: Optional[str] = None
+    buyer_institution: Optional[str] = None
+    items: List[BookingItemSummary] = []
     expected_amount_paise: int
     reservation_expires_at: Optional[datetime] = None
     active_attempt: Optional[PaymentAttemptResponse] = None

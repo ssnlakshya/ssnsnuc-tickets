@@ -16,13 +16,13 @@ from app.models.event import Event, TicketInventory, TicketType
 from app.models.identity import User
 from app.models.operations import SystemPolicy
 from app.models.payment import (
-    MerchantConfiguration,
     MerchantTransaction,
     PaymentAttempt,
     PaymentCallbackEvent,
     PaymentVerification,
 )
 from app.models.ticketing import Booking, BookingAttendee, BookingItem
+from app.schemas.bookings import BookingItemSummary
 from app.schemas.payments import (
     BookingPaymentStatusResponse,
     PaidBookingCreateRequest,
@@ -40,7 +40,6 @@ from app.services.booking_service import (
     _validate_eligibility,
     _validate_event_registration_window_and_form,
 )
-from app.services.merchant_service import get_active_merchant_config
 
 
 def normalize_utr(raw: Optional[str]) -> Optional[str]:
@@ -107,6 +106,11 @@ def to_payment_attempt_response(attempt: PaymentAttempt, event: Optional[Event] 
         (event.payment_instructions if event and event.payment_instructions else None)
         or snap.get("payment_instructions")
     )
+    display_name = (
+        event.organization.name
+        if event and getattr(event, "organization", None) is not None
+        else snap.get("merchant_display_name", "Event Organizer")
+    )
     return PaymentAttemptResponse(
         id=attempt.id,
         booking_id=attempt.booking_id,
@@ -114,7 +118,7 @@ def to_payment_attempt_response(attempt: PaymentAttempt, event: Optional[Event] 
         status=attempt.status,
         expected_amount_paise=attempt.expected_amount_paise,
         upi_intent_uri=attempt.upi_intent_uri,
-        merchant_display_name=snap.get("merchant_display_name", "SSN Lakshya"),
+        merchant_display_name=display_name,
         merchant_upi_id=upi_id,
         merchant_qr_url=qr_url,
         payment_instructions=instructions,
@@ -169,34 +173,27 @@ async def create_paid_booking_and_attempt(
             if att:
                 return existing, att
 
-    merchant = await get_active_merchant_config(db)
-
     event = (
-        await db.execute(select(Event).options(selectinload(Event.ticket_types)).where(Event.id == payload.event_id))
+        await db.execute(
+            select(Event)
+            .options(selectinload(Event.ticket_types), selectinload(Event.organization))
+            .where(Event.id == payload.event_id)
+        )
     ).scalar_one_or_none()
     if not event:
         raise NotFoundError("Event not found.")
+    if not event.payment_qr_url or not event.payment_qr_url.strip():
+        raise AppError(
+            "EVENT_PAYMENT_QR_MISSING",
+            "This event does not have a Payment QR Code uploaded by its event admin yet.",
+            status_code=400,
+        )
 
     user_loaded = (
         await db.execute(select(User).options(selectinload(User.profile)).where(User.id == user.id))
     ).scalar_one()
     _validate_eligibility(event, user_loaded)
     form_id = await _validate_event_registration_window_and_form(db, event, payload.form_responses)
-
-    existing_active = (
-        await db.execute(
-            select(Booking).where(
-                Booking.user_id == user.id,
-                Booking.event_id == event.id,
-                Booking.status.in_(["PENDING_PAYMENT", "PENDING_VERIFICATION", "CONFIRMED"]),
-            )
-        )
-    ).scalar_one_or_none()
-    if existing_active:
-        raise ConflictError(
-            "You already have an active booking for this event.",
-            code="DUPLICATE_REGISTRATION",
-        )
 
     if event.is_team_event:
         if not payload.team_name or not payload.team_name.strip():
@@ -226,28 +223,28 @@ async def create_paid_booking_and_attempt(
     if len(tt_map) != len(requested_ids):
         raise NotFoundError("One or more selected ticket categories are invalid.")
 
-    # Lock inventory rows
-    await db.execute(
-        select(TicketInventory)
-        .where(TicketInventory.ticket_type_id.in_(requested_ids))
-        .order_by(TicketInventory.ticket_type_id.asc())
-        .with_for_update()
+    # Lock inventory rows to validate current availability without deducting seats before payment confirms
+    inv_rows = list(
+        (
+            await db.execute(
+                select(TicketInventory)
+                .where(TicketInventory.ticket_type_id.in_(requested_ids))
+                .order_by(TicketInventory.ticket_type_id.asc())
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
     )
+    inv_map = {inv.ticket_type_id: inv for inv in inv_rows}
 
     total_amount_paise = 0
     for item in payload.items:
         tt = tt_map[item.ticket_type_id]
         if item.quantity < tt.min_per_booking or item.quantity > tt.max_per_booking:
             raise AppError("INVALID_TICKET_QUANTITY", f"Invalid quantity for '{tt.name}'.")
-        upd = await db.execute(
-            update(TicketInventory)
-            .where(TicketInventory.ticket_type_id == tt.id, TicketInventory.available_count >= item.quantity)
-            .values(
-                available_count=TicketInventory.available_count - item.quantity,
-                reserved_count=TicketInventory.reserved_count + item.quantity,
-            )
-        )
-        if upd.rowcount != 1:
+        inv = inv_map.get(tt.id)
+        if not inv or inv.available_count < item.quantity:
             raise ConflictError(f"Inventory exhausted for '{tt.name}'.", code="INVENTORY_EXHAUSTED")
         total_amount_paise += tt.price_paise * item.quantity
 
@@ -324,7 +321,13 @@ async def create_paid_booking_and_attempt(
                 )
             )
 
-    attempt = await _create_attempt_for_booking(db, booking, merchant, event=event)
+    attempt = await _create_attempt_for_booking(db, booking, event=event)
+    event_org_name = event.organization.name if getattr(event, "organization", None) else event.title
+    pay_dest_label = (
+        f"{event_org_name} ({event.payment_upi_id.strip()})"
+        if event.payment_upi_id and event.payment_upi_id.strip()
+        else f"{event_org_name} (Event Payment QR)"
+    )
     await enqueue_notification(
         db,
         user_id=user.id,
@@ -335,7 +338,7 @@ async def create_paid_booking_and_attempt(
         subject=f"Booking Reserved ({booking.booking_reference})",
         body_paragraphs=[
             f"Your seats for {event.title} are reserved for {ttl_minutes} minutes.",
-            f"Pay {paise_to_upi_amount(total_amount_paise)} INR to {merchant.merchant_display_name} ({merchant.merchant_upi_id}).",
+            f"Scan the event's uploaded Payment QR and pay {paise_to_upi_amount(total_amount_paise)} INR to {pay_dest_label}.",
         ],
         meta_rows=[
             ("Booking Reference", booking.booking_reference),
@@ -367,54 +370,59 @@ async def create_paid_booking_and_attempt(
 async def _create_attempt_for_booking(
     db: AsyncSession,
     booking: Booking,
-    merchant: MerchantConfiguration,
     *,
     event: Optional[Event] = None,
 ) -> PaymentAttempt:
     if event is None and booking.event_id:
-        event = (await db.execute(select(Event).where(Event.id == booking.event_id))).scalar_one_or_none()
+        event = (
+            await db.execute(
+                select(Event).options(selectinload(Event.organization)).where(Event.id == booking.event_id)
+            )
+        ).scalar_one_or_none()
 
-    effective_upi_id = (
-        event.payment_upi_id.strip()
-        if (event and event.payment_upi_id and event.payment_upi_id.strip())
-        else merchant.merchant_upi_id
-    )
-    effective_qr_url = (
-        event.payment_qr_url
-        if (event and event.payment_qr_url)
-        else merchant.merchant_qr_url
-    )
+    if not event or not event.payment_qr_url or not event.payment_qr_url.strip():
+        raise AppError(
+            "EVENT_PAYMENT_QR_MISSING",
+            "This event does not have a Payment QR Code uploaded by its event admin yet.",
+            status_code=400,
+        )
+
+    effective_upi_id = event.payment_upi_id.strip() if (event.payment_upi_id and event.payment_upi_id.strip()) else ""
+    effective_qr_url = event.payment_qr_url.strip()
     effective_instructions = (
         event.payment_instructions
-        if (event and event.payment_instructions)
-        else merchant.payment_instructions
+        if event.payment_instructions
+        else "Scan the event's UPI QR code using any UPI app, pay the exact amount, and submit your 12-digit UTR."
     )
-    effective_display_name = merchant.merchant_display_name
+    effective_display_name = event.organization.name if getattr(event, "organization", None) else event.title
 
     att_ref = _generate_attempt_reference()
     while (await db.execute(select(PaymentAttempt).where(PaymentAttempt.attempt_reference == att_ref))).scalar_one_or_none():
         att_ref = _generate_attempt_reference()
 
-    upi_uri = build_upi_intent_uri(
-        merchant_upi_id=effective_upi_id,
-        merchant_display_name=effective_display_name,
-        attempt_reference=att_ref,
-        booking_reference=booking.booking_reference,
-        amount_paise=booking.total_amount_paise,
+    upi_uri = (
+        build_upi_intent_uri(
+            merchant_upi_id=effective_upi_id,
+            merchant_display_name=effective_display_name,
+            attempt_reference=att_ref,
+            booking_reference=booking.booking_reference,
+            amount_paise=booking.total_amount_paise,
+        )
+        if effective_upi_id
+        else ""
     )
     snap = {
-        "version": merchant.version,
+        "version": 1,
         "merchant_display_name": effective_display_name,
         "merchant_upi_id": effective_upi_id,
         "merchant_qr_url": effective_qr_url,
         "payment_instructions": effective_instructions,
-        "environment": merchant.environment,
-        "event_specific_qr": bool(event and event.payment_qr_url),
+        "event_specific_qr": True,
     }
     attempt = PaymentAttempt(
         booking_id=booking.id,
         attempt_reference=att_ref,
-        merchant_config_id=merchant.id,
+        merchant_config_id=None,
         merchant_snapshot_json=snap,
         expected_amount_paise=booking.total_amount_paise,
         upi_intent_uri=upi_uri,
@@ -437,8 +445,7 @@ async def retry_payment_attempt(db: AsyncSession, booking_id: UUID, user: User) 
     if booking.reservation_expires_at and _utc(booking.reservation_expires_at) < now:
         raise ConflictError("Reservation window has expired.", code="BOOKING_EXPIRED")
 
-    merchant = await get_active_merchant_config(db)
-    attempt = await _create_attempt_for_booking(db, booking, merchant)
+    attempt = await _create_attempt_for_booking(db, booking)
     await db.commit()
     return attempt
 
@@ -624,27 +631,8 @@ async def process_upi_callback(
     if attempt.status in {"INITIATED", "AWAITING_UPI_RESPONSE", "RESUBMISSION_REQUIRED"}:
         attempt.status = "AWAITING_RECONCILIATION"
 
-    # Hold inventory safely in pending_verification_count (never silently release!)
+    # Queue for verification without deducting seat counts until payment is confirmed
     if booking.status == "PENDING_PAYMENT":
-        tt_ids = sorted({it.ticket_type_id for it in booking.items})
-        await db.execute(
-            select(TicketInventory)
-            .where(TicketInventory.ticket_type_id.in_(tt_ids))
-            .order_by(TicketInventory.ticket_type_id.asc())
-            .with_for_update()
-        )
-        for item in booking.items:
-            await db.execute(
-                update(TicketInventory)
-                .where(
-                    TicketInventory.ticket_type_id == item.ticket_type_id,
-                    TicketInventory.reserved_count >= item.quantity,
-                )
-                .values(
-                    reserved_count=TicketInventory.reserved_count - item.quantity,
-                    pending_verification_count=TicketInventory.pending_verification_count + item.quantity,
-                )
-            )
         booking.status = "PENDING_VERIFICATION"
 
     await record_audit_log(
@@ -769,8 +757,7 @@ async def submit_booking_utr(
         )
     ).scalars().first()
     if not attempt:
-        merchant = await get_active_merchant_config(db)
-        attempt = await _create_attempt_for_booking(db, booking, merchant, event=event)
+        attempt = await _create_attempt_for_booking(db, booking, event=booking.event)
 
     is_correction = attempt.status in {"ON_HOLD", "RESUBMISSION_REQUIRED", "INFO_REQUESTED"}
 
@@ -888,27 +875,6 @@ async def submit_booking_utr(
         )
     else:
         if booking.status == "PENDING_PAYMENT":
-            tt_ids = sorted({it.ticket_type_id for it in booking.items})
-            await db.execute(
-                select(TicketInventory)
-                .where(TicketInventory.ticket_type_id.in_(tt_ids))
-                .order_by(TicketInventory.ticket_type_id.asc())
-                .with_for_update()
-            )
-            for item in booking.items:
-                upd = await db.execute(
-                    update(TicketInventory)
-                    .where(
-                        TicketInventory.ticket_type_id == item.ticket_type_id,
-                        TicketInventory.reserved_count >= item.quantity,
-                    )
-                    .values(
-                        reserved_count=TicketInventory.reserved_count - item.quantity,
-                        pending_verification_count=TicketInventory.pending_verification_count + item.quantity,
-                    )
-                )
-                if upd.rowcount != 1:
-                    raise ConflictError("Unable to move reserved seats to verification hold.")
             booking.status = "PENDING_VERIFICATION"
 
         attempt.status = "UNDER_REVIEW" if has_duplicate else "AWAITING_RECONCILIATION"
@@ -982,13 +948,19 @@ async def get_booking_payment_status(
 ) -> BookingPaymentStatusResponse:
     booking = (
         await db.execute(
-            select(Booking).options(selectinload(Booking.event)).where(Booking.id == booking_id)
+            select(Booking)
+            .options(*_booking_load_options())
+            .where(Booking.id == booking_id)
         )
     ).scalar_one_or_none()
     if not booking:
         raise NotFoundError("Booking not found.")
     if booking.user_id != actor.id:
         raise ForbiddenError("Access denied.")
+
+    buyer = (
+        await db.execute(select(User).options(selectinload(User.profile)).where(User.id == booking.user_id))
+    ).scalar_one_or_none()
 
     attempt = (
         await db.execute(
@@ -1011,12 +983,35 @@ async def get_booking_payment_status(
     can_correct = booking.status in {"PENDING_PAYMENT", "PENDING_VERIFICATION"} and is_on_hold_or_resubmit
     terminal = booking.status in {"CONFIRMED", "CANCELLED", "REJECTED", "REFUNDED"}
 
+    ev = booking.event
+    buyer_profile = buyer.profile if buyer else None
+    lead_att = next((a for a in booking.attendees if a.is_team_leader), None) or (booking.attendees[0] if booking.attendees else None)
+
     return BookingPaymentStatusResponse(
         booking_id=booking.id,
         booking_reference=booking.booking_reference,
         booking_status=booking.status,
         event_id=booking.event_id,
-        event_title=booking.event.title if booking.event else "Campus Pass",
+        event_slug=ev.slug if ev else None,
+        event_title=ev.title if ev else "Campus Pass",
+        event_poster_url=ev.poster_url if ev else None,
+        event_venue_name=(ev.venue.name if ev and ev.venue else (ev.custom_venue_name if ev else None)),
+        event_start_at=ev.start_at if ev else None,
+        organization_name=(ev.organization.name if ev and ev.organization else None),
+        buyer_name=(lead_att.full_name if lead_att else None) or (buyer_profile.full_name if buyer_profile else None) or (buyer.email if buyer else None),
+        buyer_email=(lead_att.email if lead_att else None) or (buyer.email if buyer else None),
+        buyer_phone=(lead_att.phone if lead_att else None) or (buyer_profile.phone if buyer_profile else None),
+        buyer_institution=(lead_att.institution if lead_att else None) or (buyer_profile.institution if buyer_profile else None),
+        items=[
+            BookingItemSummary(
+                ticket_type_id=it.ticket_type_id,
+                ticket_type_name=it.ticket_type.name if it.ticket_type else "Ticket",
+                quantity=it.quantity,
+                unit_price_paise=it.unit_price_paise,
+                subtotal_paise=it.subtotal_paise,
+            )
+            for it in booking.items
+        ],
         expected_amount_paise=booking.total_amount_paise,
         reservation_expires_at=booking.reservation_expires_at,
         active_attempt=to_payment_attempt_response(attempt, event=booking.event) if attempt else None,

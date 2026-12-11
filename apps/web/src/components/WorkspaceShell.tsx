@@ -42,7 +42,6 @@ const SUPER_ADMIN_LINKS: NavLinkItem[] = [
   { href: "/super-admin/clubs", label: "Clubs & Accounts", icon: Building2 },
   { href: "/super-admin/users", label: "Users & Roles", icon: Users },
   { href: "/super-admin/events", label: "Platform Events", icon: CalendarDays },
-  { href: "/super-admin/merchant", label: "Central Merchant", icon: Shield },
   { href: "/super-admin/festivals", label: "Festivals", icon: Sparkles },
   { href: "/super-admin/audit-logs", label: "Audit Logs", icon: ScrollText },
   { href: "/super-admin/settings", label: "Settings", icon: Settings },

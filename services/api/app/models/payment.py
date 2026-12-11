@@ -55,7 +55,7 @@ class PaymentAttempt(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     booking_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("bookings.id", ondelete="CASCADE"), nullable=False, index=True)
     attempt_reference: Mapped[str] = mapped_column(String(48), unique=True, nullable=False, index=True)
-    merchant_config_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("merchant_configurations.id", ondelete="RESTRICT"), nullable=False)
+    merchant_config_id: Mapped[Optional[UUID]] = mapped_column(Uuid, ForeignKey("merchant_configurations.id", ondelete="SET NULL"), nullable=True)
     merchant_snapshot_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False)
     expected_amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     upi_intent_uri: Mapped[str] = mapped_column(Text, nullable=False)

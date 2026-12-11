@@ -7,7 +7,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, Minus, Plus, Users } from "lucide-react";
 import { ApiClientError, formatPaiseToInr } from "@ssnsnuc/api-client";
 import type { BookingSummary, EventDetail } from "@ssnsnuc/shared-types";
-import { api } from "@/lib/api";
+import { api, resolveMediaUrl } from "@/lib/api";
 import { useAuth } from "@/components/providers";
 
 interface TeamMemberDraft {
@@ -128,32 +128,43 @@ export default function EventBookPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <Link href={`/events/${event.slug}`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-400">
+    <div className="mx-auto max-w-5xl space-y-6 pb-20 lg:pb-8">
+      <Link href={`/events/${event.slug}`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6b3df0] hover:underline">
         <ArrowLeft className="h-4 w-4" /> Back to {event.title}
       </Link>
 
-      <div className="ui-card rounded-3xl p-5 sm:p-8">
-        {/* Step Indicator */}
-        <ol className="mb-6 flex flex-wrap items-center gap-2 text-[11px] font-bold">
-          <li className="rounded-full bg-[var(--accent)] px-3 py-1 text-white">1. Pass &amp; Quantity</li>
-          <li className="rounded-full bg-[var(--accent-tint)] px-3 py-1 text-[var(--accent)]">2. Attendee Info</li>
-          <li className="rounded-full border border-[var(--border)] px-3 py-1 text-[var(--text-secondary)]">
-            {isFreeSelection ? "3. Instant Confirmation" : "3. UPI Payment & UTR"}
-          </li>
-        </ol>
-
-        <div className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">{event.organization_name}</div>
-        <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{event.title}</h1>
-        <p className="mt-1 text-xs text-[var(--text-secondary)]">
-          {new Date(event.start_at).toLocaleString("en-IN")} · {event.venue_name || "Campus Venue"}
-        </p>
-
-        {error && (
-          <div className="mt-4 rounded-2xl border border-red-500/40 bg-red-500/10 p-3.5 text-sm text-red-400">
-            {error}
+      {/* District-style Checkout Stepper */}
+      <div className="mx-auto max-w-2xl px-2">
+        <div className="flex items-center">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#6b3df0] bg-[var(--surface)]">
+              <span className="h-2 w-2 rounded-full bg-[#6b3df0]" />
+            </span>
+            <span className="text-xs font-bold text-[var(--text-primary)]">Buyer details</span>
           </div>
-        )}
+          <div className="mx-3 h-[2px] flex-1 bg-[var(--border)]" />
+          <div className="flex items-center gap-2">
+            <span className="h-5 w-5 rounded-full border-2 border-[var(--border)] bg-[var(--bg)]" />
+            <span className="text-xs font-semibold text-[var(--text-secondary)]">
+              {isFreeSelection ? "Confirm pass" : "Review booking"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <div className="ui-card rounded-3xl p-5 sm:p-7 lg:col-span-7">
+          <div className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">{event.organization_name}</div>
+          <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{event.title}</h1>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            {new Date(event.start_at).toLocaleString("en-IN")} · {event.venue_name || "Campus Venue"}
+          </p>
+
+          {error && (
+            <div className="mt-4 rounded-2xl border border-red-500/40 bg-red-500/10 p-3.5 text-sm text-red-400">
+              {error}
+            </div>
+          )}
 
         {/* Step 1: Select Ticket Tier */}
         <div className="mt-6 space-y-3">
@@ -351,13 +362,49 @@ export default function EventBookPage() {
               type="button"
               disabled={paidBookingMutation.isPending || !activeTier || activeTier.available_count < quantity}
               onClick={() => paidBookingMutation.mutate()}
-              className="ui-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-bold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              className="ui-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-zinc-950 px-6 py-3 text-sm font-bold text-white hover:bg-zinc-800 dark:bg-[#6b3df0] dark:hover:bg-[#5a2ee0] disabled:opacity-50"
             >
               {paidBookingMutation.isPending
-                ? "Locking seats..."
-                : `Proceed to UPI Payment (${formatPaiseToInr((activeTier?.price_paise || 0) * quantity)})`}
+                ? "Reserving seats..."
+                : `Review & Pay (${formatPaiseToInr((activeTier?.price_paise || 0) * quantity)})`}
             </button>
           )}
+        </div>
+        </div>
+
+        {/* Right Sticky Order Summary Card */}
+        <div className="lg:col-span-5">
+          <div className="space-y-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm lg:sticky lg:top-24">
+            <div className="flex items-start gap-3">
+              {event.poster_url && (
+                <img
+                  src={resolveMediaUrl(event.poster_url)}
+                  alt={event.title}
+                  className="h-16 w-16 shrink-0 rounded-xl object-cover"
+                />
+              )}
+              <div className="min-w-0">
+                <div className="text-sm font-black leading-snug">{event.title}</div>
+                <div className="mt-1 text-xs text-[var(--text-secondary)]">
+                  {event.venue_name || event.organization_name}
+                </div>
+              </div>
+            </div>
+            <div className="border-t border-[var(--border)] pt-3 text-xs text-[var(--text-secondary)]">
+              <div>
+                Buyer: <strong className="text-[var(--text-primary)]">{user.profile?.full_name || user.email}</strong>
+              </div>
+              <div className="mt-0.5">{user.email}</div>
+            </div>
+            {activeTier && (
+              <div className="flex items-center justify-between border-t border-[var(--border)] pt-3 text-sm font-bold">
+                <span>
+                  {event.is_team_event ? 1 : quantity} × {activeTier.name}
+                </span>
+                <span>{isFreeSelection ? "FREE" : formatPaiseToInr(activeTier.price_paise * (event.is_team_event ? 1 : quantity))}</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

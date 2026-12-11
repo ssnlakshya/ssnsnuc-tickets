@@ -232,6 +232,14 @@ export interface TicketPass {
   issued_at: string;
 }
 
+export interface BookingItemSummary {
+  ticket_type_id: string;
+  ticket_type_name: string;
+  quantity: number;
+  unit_price_paise: number;
+  subtotal_paise: number;
+}
+
 export interface BookingSummary {
   id: string;
   booking_reference: string;
@@ -247,6 +255,7 @@ export interface BookingSummary {
   team_name?: string | null;
   created_at: string;
   confirmed_at?: string | null;
+  items?: BookingItemSummary[];
   payment_attempt?: PaymentAttempt | null;
   tickets: TicketPass[];
 }
@@ -302,7 +311,17 @@ export interface BookingPaymentStatus {
   booking_reference: string;
   booking_status: string;
   event_id?: string | null;
+  event_slug?: string | null;
   event_title?: string | null;
+  event_poster_url?: string | null;
+  event_venue_name?: string | null;
+  event_start_at?: string | null;
+  organization_name?: string | null;
+  buyer_name?: string | null;
+  buyer_email?: string | null;
+  buyer_phone?: string | null;
+  buyer_institution?: string | null;
+  items?: BookingItemSummary[];
   expected_amount_paise: number;
   reservation_expires_at?: string | null;
   active_attempt?: PaymentAttempt | null;

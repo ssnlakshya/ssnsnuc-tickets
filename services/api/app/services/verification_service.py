@@ -621,17 +621,27 @@ async def approve_payment(
             code="MERCHANT_TRANSACTION_ALREADY_USED",
         )
 
-    # Lock inventory rows and transition counts safely
+    # Lock inventory rows and decrease available_count / increase confirmed_count upon confirmed payment
     tt_ids = sorted({it.ticket_type_id for it in booking.items})
-    await db.execute(
-        select(TicketInventory)
-        .where(TicketInventory.ticket_type_id.in_(tt_ids))
-        .order_by(TicketInventory.ticket_type_id.asc())
-        .with_for_update()
+    inv_rows = list(
+        (
+            await db.execute(
+                select(TicketInventory)
+                .where(TicketInventory.ticket_type_id.in_(tt_ids))
+                .order_by(TicketInventory.ticket_type_id.asc())
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
     )
+    inv_map = {inv.ticket_type_id: inv for inv in inv_rows}
 
     for item in booking.items:
-        if booking.status == "PENDING_VERIFICATION":
+        inv = inv_map.get(item.ticket_type_id)
+        if not inv:
+            raise ConflictError("Inventory record not found for ticket category.")
+        if booking.status == "PENDING_VERIFICATION" and inv.pending_verification_count >= item.quantity:
             upd = await db.execute(
                 update(TicketInventory)
                 .where(
@@ -643,7 +653,7 @@ async def approve_payment(
                     confirmed_count=TicketInventory.confirmed_count + item.quantity,
                 )
             )
-        elif booking.status == "PENDING_PAYMENT":
+        elif booking.status == "PENDING_PAYMENT" and inv.reserved_count >= item.quantity:
             upd = await db.execute(
                 update(TicketInventory)
                 .where(
@@ -655,8 +665,7 @@ async def approve_payment(
                     confirmed_count=TicketInventory.confirmed_count + item.quantity,
                 )
             )
-        elif booking.status == "EXPIRED":
-            # Late payment: only confirm if inventory is still available; never oversell!
+        elif booking.status in {"PENDING_VERIFICATION", "PENDING_PAYMENT", "EXPIRED"}:
             upd = await db.execute(
                 update(TicketInventory)
                 .where(
@@ -669,9 +678,14 @@ async def approve_payment(
                 )
             )
             if upd.rowcount != 1:
+                if booking.status == "EXPIRED":
+                    raise ConflictError(
+                        "Booking expired and inventory is no longer available. Issue a manual refund instead.",
+                        code="LATE_PAYMENT_NO_INVENTORY_REFUND_REQUIRED",
+                    )
                 raise ConflictError(
-                    "Booking expired and inventory is no longer available. Issue a manual refund instead.",
-                    code="LATE_PAYMENT_NO_INVENTORY_REFUND_REQUIRED",
+                    "Ticket capacity has been filled before this payment could be verified; manual refund required.",
+                    code="INVENTORY_EXHAUSTED_REFUND_REQUIRED",
                 )
         else:
             raise ConflictError(f"Cannot approve booking in status '{booking.status}'.")
@@ -930,28 +944,37 @@ async def reject_payment(
     db.add(pv)
 
     tt_ids = sorted({it.ticket_type_id for it in booking.items})
-    await db.execute(
-        select(TicketInventory)
-        .where(TicketInventory.ticket_type_id.in_(tt_ids))
-        .order_by(TicketInventory.ticket_type_id.asc())
-        .with_for_update()
+    inv_rows = list(
+        (
+            await db.execute(
+                select(TicketInventory)
+                .where(TicketInventory.ticket_type_id.in_(tt_ids))
+                .order_by(TicketInventory.ticket_type_id.asc())
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
     )
+    inv_map = {inv.ticket_type_id: inv for inv in inv_rows}
 
     if allow_resubmission:
         att.status = "RESUBMISSION_REQUIRED"
         if booking.status == "PENDING_VERIFICATION":
             for item in booking.items:
-                await db.execute(
-                    update(TicketInventory)
-                    .where(
-                        TicketInventory.ticket_type_id == item.ticket_type_id,
-                        TicketInventory.pending_verification_count >= item.quantity,
+                inv = inv_map.get(item.ticket_type_id)
+                if inv and inv.pending_verification_count >= item.quantity:
+                    await db.execute(
+                        update(TicketInventory)
+                        .where(
+                            TicketInventory.ticket_type_id == item.ticket_type_id,
+                            TicketInventory.pending_verification_count >= item.quantity,
+                        )
+                        .values(
+                            pending_verification_count=TicketInventory.pending_verification_count - item.quantity,
+                            reserved_count=TicketInventory.reserved_count + item.quantity,
+                        )
                     )
-                    .values(
-                        pending_verification_count=TicketInventory.pending_verification_count - item.quantity,
-                        reserved_count=TicketInventory.reserved_count + item.quantity,
-                    )
-                )
             booking.status = "PENDING_PAYMENT"
             min_expiry = now + timedelta(minutes=get_settings().UNPAID_RESERVATION_MINUTES)
             if not booking.reservation_expires_at or _utc(booking.reservation_expires_at) < min_expiry:
@@ -959,7 +982,8 @@ async def reject_payment(
     else:
         att.status = "REJECTED"
         for item in booking.items:
-            if booking.status == "PENDING_VERIFICATION":
+            inv = inv_map.get(item.ticket_type_id)
+            if booking.status == "PENDING_VERIFICATION" and inv and inv.pending_verification_count >= item.quantity:
                 await db.execute(
                     update(TicketInventory)
                     .where(
@@ -971,7 +995,7 @@ async def reject_payment(
                         available_count=TicketInventory.available_count + item.quantity,
                     )
                 )
-            elif booking.status == "PENDING_PAYMENT":
+            elif booking.status == "PENDING_PAYMENT" and inv and inv.reserved_count >= item.quantity:
                 await db.execute(
                     update(TicketInventory)
                     .where(

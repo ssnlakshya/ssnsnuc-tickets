@@ -409,7 +409,7 @@ async def cancel_own_booking(db: AsyncSession, booking_id: UUID, user: User, rea
         if booking.status == "CONFIRMED":
             inv.confirmed_count -= item.quantity
             inv.available_count += item.quantity
-        elif booking.status == "PENDING_PAYMENT":
+        elif booking.status == "PENDING_PAYMENT" and inv.reserved_count >= item.quantity:
             inv.reserved_count -= item.quantity
             inv.available_count += item.quantity
 

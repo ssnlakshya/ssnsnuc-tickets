@@ -56,7 +56,7 @@ async def create_paid_booking(
     )
     summary = booking_service.to_booking_summary(booking)
     summary_dict = summary.model_dump()
-    summary_dict["payment_attempt"] = payment_service.to_payment_attempt_response(attempt).model_dump()
+    summary_dict["payment_attempt"] = payment_service.to_payment_attempt_response(attempt, event=booking.event).model_dump()
     return summary_dict
 
 

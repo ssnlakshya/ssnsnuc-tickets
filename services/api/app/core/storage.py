@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from typing import Optional
@@ -37,6 +38,30 @@ class StorageService:
     def __init__(self) -> None:
         self.settings = get_settings()
         self.local_fallback_dir = Path("uploads_local")
+        self._public_policy_applied = False
+
+    def ensure_public_bucket_policy(self, client=None) -> None:
+        if self._public_policy_applied:
+            return
+        bucket = self.settings.S3_BUCKET_PUBLIC
+        s3 = client or self._get_s3_client()
+        try:
+            s3.head_bucket(Bucket=bucket)
+        except ClientError:
+            s3.create_bucket(Bucket=bucket)
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": {"AWS": ["*"]},
+                    "Action": ["s3:GetObject"],
+                    "Resource": [f"arn:aws:s3:::{bucket}/*"],
+                }
+            ],
+        }
+        s3.put_bucket_policy(Bucket=bucket, Policy=json.dumps(policy))
+        self._public_policy_applied = True
 
     def _get_s3_client(self):
         return boto3.client(
@@ -52,7 +77,10 @@ class StorageService:
             raise AppError("INVALID_FILE_SIZE", "Image must be between 1 byte and 5 MB.")
 
         detected_mime = _detect_image_mime(data)
-        if detected_mime not in ALLOWED_IMAGE_MIMES or detected_mime != declared_content_type:
+        normalized_declared = "image/jpeg" if declared_content_type in {"image/jpg", "image/pjpeg"} else declared_content_type
+        if detected_mime not in ALLOWED_IMAGE_MIMES or (
+            normalized_declared and normalized_declared != "application/octet-stream" and detected_mime != normalized_declared
+        ):
             raise AppError("INVALID_FILE_TYPE", "Only valid JPEG, PNG, and WEBP images are permitted.")
 
         ext = ALLOWED_IMAGE_MIMES[detected_mime]
@@ -65,6 +93,8 @@ class StorageService:
                 client.head_bucket(Bucket=bucket)
             except ClientError:
                 client.create_bucket(Bucket=bucket)
+            if not is_private:
+                self.ensure_public_bucket_policy(client)
             client.put_object(Bucket=bucket, Key=object_key, Body=data, ContentType=detected_mime)
             public_url = None if is_private else f"{self.settings.S3_PUBLIC_BASE_URL.rstrip('/')}/{object_key}"
             return {

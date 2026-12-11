@@ -183,6 +183,10 @@ async def test_event_specific_qr_and_admin_bank_csv_auto_reconciliation(client: 
     assert st1_after["booking_status"] == "CONFIRMED"
     assert st1_after["tickets_available"] is True
 
+    # Inventory decreases by 1 ONLY after Student 1 is confirmed (remaining: 49, pending unconfirmed bookings stayed 0 deducted)
+    ev_after = (await client.get(f"/api/v1/events/{ev_id}")).json()
+    assert ev_after["ticket_types"][0]["available_count"] == 49
+
     passes_after = (
         await client.get("/api/v1/passes/my", headers={"Authorization": f"Bearer {student1_token}"})
     ).json()

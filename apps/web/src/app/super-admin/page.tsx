@@ -91,10 +91,10 @@ export default function SuperAdminOverviewPage() {
           <div className="mt-3 font-black">Platform Events</div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">Oversee club events across organizations, registrations, and attendance.</p>
         </Link>
-        <Link href="/super-admin/merchant" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm hover:border-[#6b3df0]">
+        <Link href="/super-admin/reconciliation" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm hover:border-[#6b3df0]">
           <CreditCard className="h-5 w-5 text-[#6b3df0]" />
-          <div className="mt-3 font-black">Central Merchant UPI</div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">Manage official SSN Lakshya UPI configuration.</p>
+          <div className="mt-3 font-black">Payments &amp; CSV Audit</div>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">Inspect event UPI payments, bank CSV imports, and refund logs.</p>
         </Link>
         <Link href="/super-admin/audit-logs" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm hover:border-[#6b3df0]">
           <ScrollText className="h-5 w-5 text-[#6b3df0]" />

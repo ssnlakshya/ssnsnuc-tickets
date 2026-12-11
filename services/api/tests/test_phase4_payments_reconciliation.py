@@ -81,7 +81,45 @@ async def test_merchant_config_reauth_and_upi_callback_variants(client: AsyncCli
     tt_id = detail["ticket_types"][0]["id"]  # price 14900 paise (Rs 149.00)
     event_id = detail["id"]
 
-    # 1. UPI intent creation with correct merchant & exact amount
+    # Club admin CAN create a paid event without uploading QR first, then add/edit the QR scan anytime;
+    # student paid booking is blocked until the event's QR is uploaded (no central merchant fallback).
+    orgs = (await client.get("/api/v1/organizations")).json()
+    ssn_acm = next(o for o in orgs if o["slug"] == "ssn-acm")
+    no_qr_paid = await client.post(
+        "/api/v1/events",
+        headers={"Authorization": f"Bearer {club_token}"},
+        json={
+            "organization_id": ssn_acm["id"],
+            "title": "Paid Workshop Pending QR Upload",
+            "start_at": (datetime.now(timezone.utc) + timedelta(days=6)).isoformat(),
+            "end_at": (datetime.now(timezone.utc) + timedelta(days=6, hours=2)).isoformat(),
+            "ticket_types": [{"name": "Standard", "price_paise": 19900, "total_capacity": 50}],
+        },
+    )
+    assert no_qr_paid.status_code == 201
+    no_qr_ev = (await client.get(f"/api/v1/events/{no_qr_paid.json()['id']}")).json()
+    no_qr_book = await client.post(
+        "/api/v1/payments/bookings/paid",
+        headers={"Authorization": f"Bearer {s1}"},
+        json={"event_id": no_qr_ev["id"], "items": [{"ticket_type_id": no_qr_ev["ticket_types"][0]["id"], "quantity": 1}]},
+    )
+    assert no_qr_book.status_code == 400
+    assert no_qr_book.json()["error"]["code"] == "EVENT_PAYMENT_QR_MISSING"
+
+    # Admin uses Edit event to upload/attach the Event Payment QR scan afterward
+    patched_qr = await client.patch(
+        f"/api/v1/events/{no_qr_ev['id']}",
+        headers={"Authorization": f"Bearer {club_token}"},
+        json={
+            "payment_qr_url": "http://localhost:8000/static/uploads/event-qr/edited-qr.png",
+            "payment_upi_id": "edited.club@okicici",
+        },
+    )
+    assert patched_qr.status_code == 200
+    assert patched_qr.json()["payment_qr_url"] == "http://localhost:8000/static/uploads/event-qr/edited-qr.png"
+
+    # 1. Paid booking strictly uses Event-Specific Payment QR & UPI ID + exact integer amount
+    initial_avail = (await client.get(f"/api/v1/events/{event_id}")).json()["ticket_types"][0]["available_count"]
     b1_res = await client.post(
         "/api/v1/payments/bookings/paid",
         headers={"Authorization": f"Bearer {s1}"},
@@ -90,10 +128,38 @@ async def test_merchant_config_reauth_and_upi_callback_variants(client: AsyncCli
     assert b1_res.status_code == 201
     b1 = b1_res.json()
     att1 = b1["payment_attempt"]
-    assert "pa=lakshya.official@sbi" in att1["upi_intent_uri"]
+    assert att1["merchant_qr_url"] == detail["payment_qr_url"]
+    assert "pa=ssnacm.workshops@sbi" in att1["upi_intent_uri"]
     assert "am=149.00" in att1["upi_intent_uri"]
     assert b1["status"] == "PENDING_PAYMENT"
     assert b1["tickets"] == []
+
+    # Inventory count does NOT decrease before confirmed payment
+    avail_after_init = (await client.get(f"/api/v1/events/{event_id}")).json()["ticket_types"][0]["available_count"]
+    assert avail_after_init == initial_avail
+
+    # One person CAN book multiple paid bookings one-by-one (even while earlier booking is unpaid/pending)
+    b1_second = await client.post(
+        "/api/v1/payments/bookings/paid",
+        headers={"Authorization": f"Bearer {s1}"},
+        json={"event_id": event_id, "items": [{"ticket_type_id": tt_id, "quantity": 1}]},
+    )
+    assert b1_second.status_code == 201
+    assert b1_second.json()["id"] != b1["id"]
+    avail_after_second = (await client.get(f"/api/v1/events/{event_id}")).json()["ticket_types"][0]["available_count"]
+    assert avail_after_second == initial_avail
+
+    # Review booking status endpoint returns full event + buyer + ticket item summary for District review UI
+    st1_res = await client.get(
+        f"/api/v1/bookings/{b1['id']}/payments/status",
+        headers={"Authorization": f"Bearer {s1}"},
+    )
+    assert st1_res.status_code == 200
+    st1 = st1_res.json()
+    assert st1["event_title"] == detail["title"]
+    assert st1["buyer_email"] == "payer1@ssn.edu.in"
+    assert len(st1["items"]) == 1
+    assert st1["active_attempt"]["merchant_qr_url"] == detail["payment_qr_url"]
 
     # 2. Callback with transaction reference -> NEVER confirms booking!
     cb1 = await client.post(

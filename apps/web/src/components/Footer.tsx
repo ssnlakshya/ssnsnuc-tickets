@@ -16,7 +16,7 @@ export function Footer() {
               </div>
             </div>
             <p className="max-w-sm text-xs leading-relaxed text-zinc-400">
-              Official campus event discovery, free passes, Instincts ticketing, and centralized UPI collections for SSN
+              Official campus event discovery, free passes, Instincts ticketing, and event-verified UPI collections for SSN
               College of Engineering &amp; Shiv Nadar University Chennai.
             </p>
           </div>
@@ -55,7 +55,7 @@ export function Footer() {
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-6 text-[11px] text-zinc-400 sm:flex-row sm:items-center">
           <div>© 2026 SSN Lakshya · SSN SNUC Tickets. Built for SSN &amp; SNUC Campus Life.</div>
           <div className="flex gap-5">
-            <span>Centralized Merchant UPI</span>
+            <span>Event-Specific UPI QRs</span>
             <span>Opaque QR Entry Security</span>
           </div>
         </div>
