@@ -41,7 +41,7 @@ const SUPER_ADMIN_LINKS: NavLinkItem[] = [
   { href: "/super-admin/reconciliation", label: "CSV & Refunds", icon: FileSpreadsheet },
   { href: "/super-admin/clubs", label: "Clubs & Accounts", icon: Building2 },
   { href: "/super-admin/users", label: "Users & Roles", icon: Users },
-  { href: "/super-admin/events", label: "Events & Approvals", icon: CalendarDays },
+  { href: "/super-admin/events", label: "Platform Events", icon: CalendarDays },
   { href: "/super-admin/merchant", label: "Central Merchant", icon: Shield },
   { href: "/super-admin/festivals", label: "Festivals", icon: Sparkles },
   { href: "/super-admin/audit-logs", label: "Audit Logs", icon: ScrollText },

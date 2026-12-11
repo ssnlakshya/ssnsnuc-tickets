@@ -28,7 +28,7 @@ export default function SuperAdminOverviewPage() {
     queryFn: () => api.get<EventSummary[]>("/api/v1/events/manage"),
   });
 
-  const pendingApprovals = (events || []).filter((e) => e.status === "PENDING_APPROVAL").length;
+  const publishedEvents = (events || []).filter((e) => e.status === "PUBLISHED").length;
 
   return (
     <div className="space-y-6">
@@ -74,8 +74,8 @@ export default function SuperAdminOverviewPage() {
             </div>
           </div>
           <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm">
-            <div className="text-xs font-bold text-[var(--text-secondary)]">EVENT APPROVALS PENDING</div>
-            <div className="mt-2 text-3xl font-black">{pendingApprovals}</div>
+            <div className="text-xs font-bold text-[var(--text-secondary)]">PUBLISHED EVENTS</div>
+            <div className="mt-2 text-3xl font-black">{publishedEvents}</div>
           </div>
         </div>
       )}
@@ -88,8 +88,8 @@ export default function SuperAdminOverviewPage() {
         </Link>
         <Link href="/super-admin/events" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm hover:border-[#6b3df0]">
           <CalendarDays className="h-5 w-5 text-[#6b3df0]" />
-          <div className="mt-3 font-black">Events &amp; Approvals</div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">Approve or request changes for submitted club events.</p>
+          <div className="mt-3 font-black">Platform Events</div>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">Oversee club events across organizations, registrations, and attendance.</p>
         </Link>
         <Link href="/super-admin/merchant" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm hover:border-[#6b3df0]">
           <CreditCard className="h-5 w-5 text-[#6b3df0]" />

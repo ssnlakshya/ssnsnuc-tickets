@@ -131,6 +131,9 @@ export interface EventSummary {
   short_description?: string | null;
   poster_url?: string | null;
   banner_url?: string | null;
+  payment_qr_url?: string | null;
+  payment_upi_id?: string | null;
+  payment_instructions?: string | null;
   category_name?: string | null;
   category_slug?: string | null;
   organization_id: string;

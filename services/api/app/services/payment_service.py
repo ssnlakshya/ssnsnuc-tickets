@@ -99,8 +99,14 @@ def _generate_attempt_reference() -> str:
     return f"ATT-{secrets.token_hex(4).upper()}"
 
 
-def to_payment_attempt_response(attempt: PaymentAttempt) -> PaymentAttemptResponse:
+def to_payment_attempt_response(attempt: PaymentAttempt, event: Optional[Event] = None) -> PaymentAttemptResponse:
     snap = attempt.merchant_snapshot_json or {}
+    qr_url = (event.payment_qr_url if event and event.payment_qr_url else None) or snap.get("merchant_qr_url")
+    upi_id = (event.payment_upi_id if event and event.payment_upi_id else None) or snap.get("merchant_upi_id", "")
+    instructions = (
+        (event.payment_instructions if event and event.payment_instructions else None)
+        or snap.get("payment_instructions")
+    )
     return PaymentAttemptResponse(
         id=attempt.id,
         booking_id=attempt.booking_id,
@@ -109,9 +115,9 @@ def to_payment_attempt_response(attempt: PaymentAttempt) -> PaymentAttemptRespon
         expected_amount_paise=attempt.expected_amount_paise,
         upi_intent_uri=attempt.upi_intent_uri,
         merchant_display_name=snap.get("merchant_display_name", "SSN Lakshya"),
-        merchant_upi_id=snap.get("merchant_upi_id", ""),
-        merchant_qr_url=snap.get("merchant_qr_url"),
-        payment_instructions=snap.get("payment_instructions"),
+        merchant_upi_id=upi_id,
+        merchant_qr_url=qr_url,
+        payment_instructions=instructions,
         callback_received=attempt.callback_received,
         callback_status=attempt.callback_status,
         returned_utr_normalized=attempt.returned_utr_normalized,
@@ -318,7 +324,7 @@ async def create_paid_booking_and_attempt(
                 )
             )
 
-    attempt = await _create_attempt_for_booking(db, booking, merchant)
+    attempt = await _create_attempt_for_booking(db, booking, merchant, event=event)
     await enqueue_notification(
         db,
         user_id=user.id,
@@ -362,25 +368,48 @@ async def _create_attempt_for_booking(
     db: AsyncSession,
     booking: Booking,
     merchant: MerchantConfiguration,
+    *,
+    event: Optional[Event] = None,
 ) -> PaymentAttempt:
+    if event is None and booking.event_id:
+        event = (await db.execute(select(Event).where(Event.id == booking.event_id))).scalar_one_or_none()
+
+    effective_upi_id = (
+        event.payment_upi_id.strip()
+        if (event and event.payment_upi_id and event.payment_upi_id.strip())
+        else merchant.merchant_upi_id
+    )
+    effective_qr_url = (
+        event.payment_qr_url
+        if (event and event.payment_qr_url)
+        else merchant.merchant_qr_url
+    )
+    effective_instructions = (
+        event.payment_instructions
+        if (event and event.payment_instructions)
+        else merchant.payment_instructions
+    )
+    effective_display_name = merchant.merchant_display_name
+
     att_ref = _generate_attempt_reference()
     while (await db.execute(select(PaymentAttempt).where(PaymentAttempt.attempt_reference == att_ref))).scalar_one_or_none():
         att_ref = _generate_attempt_reference()
 
     upi_uri = build_upi_intent_uri(
-        merchant_upi_id=merchant.merchant_upi_id,
-        merchant_display_name=merchant.merchant_display_name,
+        merchant_upi_id=effective_upi_id,
+        merchant_display_name=effective_display_name,
         attempt_reference=att_ref,
         booking_reference=booking.booking_reference,
         amount_paise=booking.total_amount_paise,
     )
     snap = {
         "version": merchant.version,
-        "merchant_display_name": merchant.merchant_display_name,
-        "merchant_upi_id": merchant.merchant_upi_id,
-        "merchant_qr_url": merchant.merchant_qr_url,
-        "payment_instructions": merchant.payment_instructions,
+        "merchant_display_name": effective_display_name,
+        "merchant_upi_id": effective_upi_id,
+        "merchant_qr_url": effective_qr_url,
+        "payment_instructions": effective_instructions,
         "environment": merchant.environment,
+        "event_specific_qr": bool(event and event.payment_qr_url),
     }
     attempt = PaymentAttempt(
         booking_id=booking.id,
@@ -741,7 +770,7 @@ async def submit_booking_utr(
     ).scalars().first()
     if not attempt:
         merchant = await get_active_merchant_config(db)
-        attempt = await _create_attempt_for_booking(db, booking, merchant)
+        attempt = await _create_attempt_for_booking(db, booking, merchant, event=event)
 
     is_correction = attempt.status in {"ON_HOLD", "RESUBMISSION_REQUIRED", "INFO_REQUESTED"}
 
@@ -990,7 +1019,7 @@ async def get_booking_payment_status(
         event_title=booking.event.title if booking.event else "Campus Pass",
         expected_amount_paise=booking.total_amount_paise,
         reservation_expires_at=booking.reservation_expires_at,
-        active_attempt=to_payment_attempt_response(attempt) if attempt else None,
+        active_attempt=to_payment_attempt_response(attempt, event=booking.event) if attempt else None,
         latest_decision=latest_verif.decision if latest_verif else None,
         latest_rejection_reason=latest_verif.rejection_reason if latest_verif else None,
         latest_hold_reason=attempt.hold_reason if attempt else None,

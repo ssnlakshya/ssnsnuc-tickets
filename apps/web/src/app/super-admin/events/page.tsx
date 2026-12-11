@@ -5,8 +5,8 @@ import { EventsManagerPanel } from "@/components/workspaces/EventsManagerPanel";
 export default function SuperAdminEventsPage() {
   return (
     <EventsManagerPanel
-      titleHeading="Events & Publication Approvals"
-      subtitle="Review submitted club events, approve publications, or request changes."
+      titleHeading="Platform Events"
+      subtitle="Oversee all campus club events, festival schedules, registrations, and bank statement reconciliation."
       detailLinkPrefix="/super-admin/events"
     />
   );

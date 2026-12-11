@@ -458,6 +458,7 @@ async def approve_payment(
     transaction_timestamp: Optional[datetime] = None,
     verification_evidence_ref: Optional[str] = None,
     confirm_bank_record_checked: bool = False,
+    verification_source_override: str = "CSV",
 ) -> dict:
     now = datetime.now(timezone.utc)
     att = (
@@ -487,7 +488,7 @@ async def approve_payment(
     ).scalar_one()
 
     # Resolve authoritative MerchantTransaction: either CSV-imported id or manual bank verification entry
-    verification_source = "CSV"
+    verification_source = verification_source_override
     txn: Optional[MerchantTransaction] = None
 
     if merchant_txn_id is not None:

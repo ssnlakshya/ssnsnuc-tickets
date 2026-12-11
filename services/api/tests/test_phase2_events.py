@@ -59,7 +59,7 @@ async def test_explore_search_and_event_lifecycle_org_isolation(client: AsyncCli
     )
     assert forbidden_create.status_code == 403
 
-    # Club admin CAN create draft event for ssn-acm
+    # Club admin CAN create & publish an event directly for ssn-acm without Super Admin approval
     created = await client.post(
         "/api/v1/events",
         headers={"Authorization": f"Bearer {club_token}"},
@@ -73,39 +73,52 @@ async def test_explore_search_and_event_lifecycle_org_isolation(client: AsyncCli
         },
     )
     assert created.status_code == 201
-    event_id = created.json()["id"]
     slug = created.json()["slug"]
-    assert created.json()["status"] == "DRAFT"
-
-    # Draft event is NOT publicly visible
-    hidden = await client.get(f"/api/v1/events/{slug}")
-    assert hidden.status_code == 404
-
-    # Club admin submits for approval -> PENDING_APPROVAL (still not public, club admin cannot self-approve)
-    submitted = await client.post(
-        f"/api/v1/events/{event_id}/submit",
-        headers={"Authorization": f"Bearer {club_token}"},
-    )
-    assert submitted.status_code == 200
-    assert submitted.json()["status"] == "PENDING_APPROVAL"
-
-    self_approve = await client.post(
-        f"/api/v1/events/{event_id}/approval",
-        headers={"Authorization": f"Bearer {club_token}"},
-        json={"decision": "APPROVE"},
-    )
-    assert self_approve.status_code == 403
-
-    # Super Admin approves -> PUBLISHED and publicly visible!
-    sa_token = await _login(client, "superadmin@ssn.edu.in", "LakshyaAdmin@2026!")
-    approved = await client.post(
-        f"/api/v1/events/{event_id}/approval",
-        headers={"Authorization": f"Bearer {sa_token}"},
-        json={"decision": "APPROVE", "comment": "Approved by SSN Lakshya"},
-    )
-    assert approved.status_code == 200
-    assert approved.json()["status"] == "PUBLISHED"
+    assert created.json()["status"] == "PUBLISHED"
 
     public_detail = await client.get(f"/api/v1/events/{slug}")
     assert public_detail.status_code == 200
     assert public_detail.json()["title"] == "ACM Rust Systems Night"
+
+    # Optional explicit draft: Club admin can save as DRAFT and directly publish via /publish
+    draft_created = await client.post(
+        "/api/v1/events",
+        headers={"Authorization": f"Bearer {club_token}"},
+        json={
+            "organization_id": ssn_acm["id"],
+            "title": "ACM Systems Draft Night",
+            "short_description": "Draft event published directly by admin",
+            "publish_immediately": False,
+            "start_at": (now + timedelta(days=5)).isoformat(),
+            "end_at": (now + timedelta(days=5, hours=2)).isoformat(),
+            "ticket_types": [{"name": "Free Pass", "price_paise": 0, "total_capacity": 40}],
+        },
+    )
+    assert draft_created.status_code == 201
+    draft_id = draft_created.json()["id"]
+    draft_slug = draft_created.json()["slug"]
+    assert draft_created.json()["status"] == "DRAFT"
+
+    # Draft event is NOT publicly visible yet
+    hidden = await client.get(f"/api/v1/events/{draft_slug}")
+    assert hidden.status_code == 404
+
+    # Cross-club admin cannot publish ssn-acm's draft event
+    snuc_token = await _login(client, "snucclub@snuchennai.edu.in", "ClubAdmin@2026!")
+    forbidden_pub = await client.post(
+        f"/api/v1/events/{draft_id}/publish",
+        headers={"Authorization": f"Bearer {snuc_token}"},
+    )
+    assert forbidden_pub.status_code == 403
+
+    # Owning Club Admin publishes directly without Super Admin approval
+    published = await client.post(
+        f"/api/v1/events/{draft_id}/publish",
+        headers={"Authorization": f"Bearer {club_token}"},
+    )
+    assert published.status_code == 200
+    assert published.json()["status"] == "PUBLISHED"
+
+    draft_public = await client.get(f"/api/v1/events/{draft_slug}")
+    assert draft_public.status_code == 200
+    assert draft_public.json()["title"] == "ACM Systems Draft Night"

@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
@@ -6,11 +7,13 @@ from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.core.security import sha256_hex
+from app.models.event import Event
 from app.models.identity import User
 from app.models.payment import (
     BankImportBatch,
@@ -23,6 +26,7 @@ from app.models.ticketing import Booking
 from app.schemas.payments import CsvColumnMapping
 from app.services.audit_service import record_audit_log
 from app.services.payment_service import normalize_utr
+from app.services.rbac_service import require_scoped_permission, user_has_permission
 
 MAX_CSV_BYTES = 10 * 1024 * 1024  # 10 MB
 
@@ -107,6 +111,7 @@ async def preview_csv_import(
     mapping: Optional[CsvColumnMapping],
     bank_profile: Optional[str],
     actor: User,
+    event_id: Optional[UUID] = None,
 ) -> BankImportBatch:
     if not filename.lower().endswith(".csv"):
         raise AppError("INVALID_CSV_FILE", "Only .csv bank statement files are permitted.")
@@ -168,6 +173,7 @@ async def preview_csv_import(
     )
 
     batch = BankImportBatch(
+        event_id=event_id,
         filename=filename,
         file_hash=file_hash,
         bank_profile=bank_profile or "GENERIC",
@@ -305,7 +311,13 @@ async def preview_csv_import(
     return batch
 
 
-async def confirm_csv_import(db: AsyncSession, batch_id: UUID, actor: User) -> dict:
+async def confirm_csv_import(
+    db: AsyncSession,
+    batch_id: UUID,
+    actor: User,
+    *,
+    event_id: Optional[UUID] = None,
+) -> dict:
     batch = (await db.execute(select(BankImportBatch).where(BankImportBatch.id == batch_id).with_for_update())).scalar_one_or_none()
     if not batch:
         raise NotFoundError("Import batch not found.")
@@ -384,7 +396,7 @@ async def confirm_csv_import(db: AsyncSession, batch_id: UUID, actor: User) -> d
     )
     await db.flush()
 
-    matches_created = await run_matching_pass(db)
+    matches_created = await run_matching_pass(db, event_id=event_id or batch.event_id)
     await db.commit()
     return {
         "batch_id": str(batch.id),
@@ -394,13 +406,13 @@ async def confirm_csv_import(db: AsyncSession, batch_id: UUID, actor: User) -> d
     }
 
 
-async def run_matching_pass(db: AsyncSession) -> int:
+async def run_matching_pass(db: AsyncSession, *, event_id: Optional[UUID] = None) -> int:
     """
     Layered matching engine:
     - STRONG: Exact normalized UTR + CREDIT + exact amount_paise.
     - POSSIBLE: Exact amount_paise + booking/attempt ref in remarks + compatible time window.
     - AMBIGUOUS: Exact amount_paise matches multiple open attempts OR missing UTR & remarks ref.
-    IMPORTANT: Suggestions NEVER auto-confirm a payment.
+    Suggestions never auto-confirm on their own; event CSV auto-settlement explicitly validates uniqueness.
     """
     unmatched_txns = list(
         (
@@ -417,27 +429,26 @@ async def run_matching_pass(db: AsyncSession) -> int:
     if not unmatched_txns:
         return 0
 
-    open_attempts = list(
-        (
-            await db.execute(
-                select(PaymentAttempt, Booking)
-                .join(Booking, PaymentAttempt.booking_id == Booking.id)
-                .where(
-                    PaymentAttempt.status.in_(
-                        [
-                            "INITIATED",
-                            "AWAITING_UPI_RESPONSE",
-                            "AWAITING_RECONCILIATION",
-                            "UNDER_REVIEW",
-                            "ON_HOLD",
-                            "MATCH_SUGGESTED",
-                            "UNMATCHED",
-                        ]
-                    )
-                )
+    stmt = (
+        select(PaymentAttempt, Booking)
+        .join(Booking, PaymentAttempt.booking_id == Booking.id)
+        .where(
+            PaymentAttempt.status.in_(
+                [
+                    "INITIATED",
+                    "AWAITING_UPI_RESPONSE",
+                    "AWAITING_RECONCILIATION",
+                    "UNDER_REVIEW",
+                    "ON_HOLD",
+                    "MATCH_SUGGESTED",
+                    "UNMATCHED",
+                ]
             )
-        ).all()
+        )
     )
+    if event_id is not None:
+        stmt = stmt.where(Booking.event_id == event_id)
+    open_attempts = list((await db.execute(stmt)).all())
 
     created = 0
     for txn in unmatched_txns:
@@ -550,3 +561,261 @@ async def _upsert_reconciliation_candidate(
     if attempt.status == "AWAITING_RECONCILIATION":
         attempt.status = "MATCH_SUGGESTED"
     return 1
+
+
+async def process_event_bank_statement_csv(
+    db: AsyncSession,
+    *,
+    event_id: UUID,
+    file_bytes: bytes,
+    filename: str,
+    column_mapping_json: Optional[str],
+    bank_profile: Optional[str],
+    actor: User,
+) -> dict:
+    """
+    Event-scoped Bank Statement CSV upload + automatic exact-UTR & exact-amount verification:
+    1. Verifies actor has event:edit (org/event scope) or event:approve.
+    2. Imports deduplicated transactions via preview_csv_import + confirm_csv_import.
+    3. For valid, unique CREDIT transactions matching a PENDING_VERIFICATION booking's UTR and exact integer-paise
+       expected amount, confirms via verification_service.approve_payment (atomic inventory + QR ticket minting).
+    4. Leaves unmatched, duplicate, ambiguous, expired, or amount-mismatched cases pending manual review.
+    """
+    from app.services import verification_service
+
+    ev = (await db.execute(select(Event).where(Event.id == event_id))).scalar_one_or_none()
+    if not ev:
+        raise NotFoundError("Event not found.")
+
+    can_approve = await user_has_permission(db, actor.id, "event:approve", organization_id=ev.organization_id)
+    if not can_approve:
+        await require_scoped_permission(db, actor.id, "event:edit", organization_id=ev.organization_id, event_id=ev.id)
+
+    mapping = CsvColumnMapping(**json.loads(column_mapping_json)) if column_mapping_json else None
+    batch = await preview_csv_import(
+        db,
+        file_bytes=file_bytes,
+        filename=filename,
+        mapping=mapping,
+        bank_profile=bank_profile,
+        actor=actor,
+        event_id=ev.id,
+    )
+    await confirm_csv_import(db, batch.id, actor, event_id=ev.id)
+
+    batch_loaded = (
+        await db.execute(
+            select(BankImportBatch).options(selectinload(BankImportBatch.rows)).where(BankImportBatch.id == batch.id)
+        )
+    ).scalar_one()
+
+    # Track any UTRs flagged duplicate inside this uploaded file
+    dup_utrs_in_batch: set[str] = set()
+    for r in batch_loaded.rows:
+        if r.validation_status == "DUPLICATE" and r.raw_row_json:
+            for k in ("utr", "rrn", "reference", "reference_number", "utr_number", "ref_no"):
+                for raw_k, raw_v in r.raw_row_json.items():
+                    if raw_k.strip().lower() == k and raw_v:
+                        u = normalize_utr(str(raw_v))
+                        if u:
+                            dup_utrs_in_batch.add(u)
+
+    batch_txns = list(
+        (
+            await db.execute(
+                select(MerchantTransaction)
+                .where(MerchantTransaction.import_batch_id == batch.id)
+                .order_by(MerchantTransaction.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    event_attempts = list(
+        (
+            await db.execute(
+                select(PaymentAttempt, Booking, User)
+                .join(Booking, PaymentAttempt.booking_id == Booking.id)
+                .join(User, Booking.user_id == User.id)
+                .options(selectinload(User.profile))
+                .where(
+                    Booking.event_id == ev.id,
+                    Booking.status.in_(["PENDING_VERIFICATION", "PENDING_PAYMENT", "EXPIRED"]),
+                )
+            )
+        ).all()
+    )
+
+    attempts_by_utr: dict[str, list[tuple[PaymentAttempt, Booking, User]]] = {}
+    for att, bk, usr in event_attempts:
+        u = att.submitted_utr_normalized or att.returned_utr_normalized
+        if u:
+            attempts_by_utr.setdefault(u, []).append((att, bk, usr))
+
+    auto_confirmed: list[dict] = []
+    pending_manual_review: list[dict] = []
+    unmatched_credits: list[dict] = []
+
+    for txn in batch_txns:
+        if txn.direction != "CREDIT":
+            continue
+
+        utr_norm = txn.normalized_utr
+        if not utr_norm:
+            unmatched_credits.append(
+                {
+                    "merchant_transaction_id": str(txn.id),
+                    "amount_paise": txn.amount_paise,
+                    "utr": None,
+                    "reason": "Bank credit row is missing a UTR/RRN reference.",
+                }
+            )
+            continue
+
+        if utr_norm in dup_utrs_in_batch:
+            pending_manual_review.append(
+                {
+                    "booking_reference": None,
+                    "utr": utr_norm,
+                    "amount_paise": txn.amount_paise,
+                    "reason": "DUPLICATE_UTR_IN_CSV: Multiple CSV rows shared this UTR — held for manual review.",
+                }
+            )
+            continue
+
+        matches = attempts_by_utr.get(utr_norm, [])
+        if not matches:
+            unmatched_credits.append(
+                {
+                    "merchant_transaction_id": str(txn.id),
+                    "amount_paise": txn.amount_paise,
+                    "utr": utr_norm,
+                    "reason": "No open booking with this submitted UTR exists for this event.",
+                }
+            )
+            continue
+
+        if len(matches) > 1:
+            for _, bk, usr in matches:
+                pending_manual_review.append(
+                    {
+                        "booking_reference": bk.booking_reference,
+                        "student_name": usr.profile.full_name if usr.profile else usr.email,
+                        "utr": utr_norm,
+                        "amount_paise": txn.amount_paise,
+                        "expected_amount_paise": bk.total_amount_paise,
+                        "reason": "AMBIGUOUS_DUPLICATE_UTR: Multiple bookings submitted the same UTR.",
+                    }
+                )
+            continue
+
+        att, bk, usr = matches[0]
+        global_utr_count = int(
+            (
+                await db.execute(
+                    select(func.count(func.distinct(PaymentAttempt.booking_id))).where(
+                        or_(
+                            PaymentAttempt.submitted_utr_normalized == utr_norm,
+                            PaymentAttempt.returned_utr_normalized == utr_norm,
+                        )
+                    )
+                )
+            ).scalar_one()
+            or 0
+        )
+
+        if att.duplicate_utr_flagged or global_utr_count > 1:
+            pending_manual_review.append(
+                {
+                    "booking_reference": bk.booking_reference,
+                    "student_name": usr.profile.full_name if usr.profile else usr.email,
+                    "utr": utr_norm,
+                    "amount_paise": txn.amount_paise,
+                    "expected_amount_paise": att.expected_amount_paise,
+                    "reason": "DUPLICATE_UTR_FLAGGED: UTR appears across multiple bookings.",
+                }
+            )
+            continue
+
+        if bk.status != "PENDING_VERIFICATION":
+            pending_manual_review.append(
+                {
+                    "booking_reference": bk.booking_reference,
+                    "student_name": usr.profile.full_name if usr.profile else usr.email,
+                    "utr": utr_norm,
+                    "amount_paise": txn.amount_paise,
+                    "expected_amount_paise": att.expected_amount_paise,
+                    "reason": f"BOOKING_STATUS_{bk.status}: Requires manual review before confirmation.",
+                }
+            )
+            continue
+
+        if txn.amount_paise != att.expected_amount_paise:
+            pending_manual_review.append(
+                {
+                    "booking_reference": bk.booking_reference,
+                    "student_name": usr.profile.full_name if usr.profile else usr.email,
+                    "utr": utr_norm,
+                    "amount_paise": txn.amount_paise,
+                    "expected_amount_paise": att.expected_amount_paise,
+                    "reason": f"AMOUNT_MISMATCH: Expected {att.expected_amount_paise} paise, bank credited {txn.amount_paise} paise.",
+                }
+            )
+            continue
+
+        # Valid, unique UTR + exact integer-paise amount match -> confirm via atomic payment verification engine
+        approved = await verification_service.approve_payment(
+            db,
+            att.id,
+            txn.id,
+            f"Auto-confirmed via Event Bank CSV ({batch.filename})",
+            actor,
+            verification_source_override="EVENT_CSV_AUTO",
+        )
+        auto_confirmed.append(
+            {
+                "booking_id": str(bk.id),
+                "booking_reference": bk.booking_reference,
+                "student_name": usr.profile.full_name if usr.profile else usr.email,
+                "student_email": usr.email,
+                "utr": utr_norm,
+                "amount_paise": txn.amount_paise,
+                "tickets_issued": approved.get("tickets_issued", 1),
+            }
+        )
+
+    await record_audit_log(
+        db,
+        action="EVENT_BANK_CSV_RECONCILED",
+        entity_type="event",
+        entity_id=str(ev.id),
+        actor_user_id=actor.id,
+        organization_id=ev.organization_id,
+        event_id=ev.id,
+        after_json={
+            "batch_id": str(batch.id),
+            "filename": batch.filename,
+            "auto_confirmed_count": len(auto_confirmed),
+            "pending_manual_review_count": len(pending_manual_review),
+            "unmatched_credits_count": len(unmatched_credits),
+        },
+    )
+    await db.commit()
+
+    return {
+        "event_id": str(ev.id),
+        "event_title": ev.title,
+        "batch_id": str(batch.id),
+        "filename": batch.filename,
+        "total_rows": batch_loaded.total_rows,
+        "valid_rows": batch_loaded.valid_rows,
+        "duplicate_rows": batch_loaded.duplicate_rows,
+        "invalid_rows": batch_loaded.invalid_rows,
+        "auto_confirmed_count": len(auto_confirmed),
+        "pending_manual_review_count": len(pending_manual_review),
+        "unmatched_credits_count": len(unmatched_credits),
+        "auto_confirmed": auto_confirmed,
+        "pending_manual_review": pending_manual_review,
+        "unmatched_credits": unmatched_credits,
+    }

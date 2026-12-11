@@ -137,6 +137,9 @@ class EventCreate(BaseModel):
     contact_phone: Optional[str] = None
     poster_url: Optional[str] = None
     banner_url: Optional[str] = None
+    payment_qr_url: Optional[str] = None
+    payment_upi_id: Optional[str] = Field(default=None, max_length=160)
+    payment_instructions: Optional[str] = None
     start_at: datetime
     end_at: datetime
     reg_open_at: Optional[datetime] = None
@@ -148,6 +151,7 @@ class EventCreate(BaseModel):
     is_featured: bool = False
     is_waitlist_enabled: bool = False
     visibility: Literal["PUBLIC", "INSTITUTION_ONLY", "INVITE_ONLY"] = "PUBLIC"
+    publish_immediately: bool = True
     ticket_types: List[TicketTypeCreate] = []
     faqs: List[EventFaqInput] = []
     registration_fields: List[RegistrationFieldInput] = []
@@ -170,6 +174,9 @@ class EventUpdate(BaseModel):
     contact_phone: Optional[str] = None
     poster_url: Optional[str] = None
     banner_url: Optional[str] = None
+    payment_qr_url: Optional[str] = None
+    payment_upi_id: Optional[str] = Field(default=None, max_length=160)
+    payment_instructions: Optional[str] = None
     start_at: Optional[datetime] = None
     end_at: Optional[datetime] = None
     reg_open_at: Optional[datetime] = None
@@ -195,6 +202,9 @@ class EventSummaryResponse(BaseModel):
     short_description: Optional[str] = None
     poster_url: Optional[str] = None
     banner_url: Optional[str] = None
+    payment_qr_url: Optional[str] = None
+    payment_upi_id: Optional[str] = None
+    payment_instructions: Optional[str] = None
     category_name: Optional[str] = None
     category_slug: Optional[str] = None
     organization_id: UUID

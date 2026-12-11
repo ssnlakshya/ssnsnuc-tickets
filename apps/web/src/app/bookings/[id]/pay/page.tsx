@@ -279,16 +279,33 @@ export default function BookingPaymentPage() {
       {/* State 4: Pay + Submit UTR (PENDING_PAYMENT, ON_HOLD correction, or Late-Payment Exception) */}
       {((!isPendingVerif && !isConfirmed && !isRejected) || needsCorrection) && attempt && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left: Merchant UPI QR & Pay Intent */}
+          {/* Left: Event / Merchant UPI QR & Pay Intent */}
           <div className="ui-card space-y-5 rounded-3xl p-6 text-center lg:col-span-5">
             <div className="mx-auto flex w-fit items-center gap-1.5 rounded-full bg-[var(--accent-tint)] px-3 py-1 text-[11px] font-bold text-[var(--accent)]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Official Centralized Merchant
+              {attempt.merchant_qr_url ? "Event Payment QR Code" : "Official Centralized Merchant"}
             </div>
 
             <div className="mx-auto flex w-fit flex-col items-center rounded-2xl border-2 border-[var(--border)] bg-white p-4 text-zinc-950 shadow-sm">
-              <QRCodeSVG value={attempt.upi_intent_uri} size={196} level="M" />
+              {attempt.merchant_qr_url ? (
+                <img
+                  src={attempt.merchant_qr_url}
+                  alt="Event UPI Payment QR Code"
+                  className="h-52 w-52 object-contain"
+                />
+              ) : (
+                <QRCodeSVG value={attempt.upi_intent_uri} size={196} level="M" />
+              )}
             </div>
+
+            {attempt.payment_instructions && (
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3 text-left text-xs text-[var(--text-secondary)]">
+                <div className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                  Payment Instructions
+                </div>
+                {attempt.payment_instructions}
+              </div>
+            )}
 
             <div className="space-y-2 text-left">
               <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5">
@@ -330,7 +347,7 @@ export default function BookingPaymentPage() {
             </a>
 
             <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
-              Supports Google Pay, PhonePe, Paytm, BHIM, and all Indian banking UPI apps. Note that returning from your UPI app does not auto-confirm tickets — submit your UTR on the right.
+              Pay exactly <strong>{formatPaiseToInr(paymentStatus.expected_amount_paise)}</strong> via Google Pay, PhonePe, Paytm, BHIM, or any Indian UPI app, then submit your 12-digit UTR on the right.
             </p>
           </div>
 

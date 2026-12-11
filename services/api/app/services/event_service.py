@@ -87,6 +87,9 @@ def to_event_summary(event: Event) -> EventSummaryResponse:
         short_description=event.short_description,
         poster_url=event.poster_url,
         banner_url=event.banner_url,
+        payment_qr_url=event.payment_qr_url,
+        payment_upi_id=event.payment_upi_id,
+        payment_instructions=event.payment_instructions,
         category_name=event.category.name if event.category else None,
         category_slug=event.category.slug if event.category else None,
         organization_id=event.organization_id,
@@ -142,6 +145,8 @@ async def create_event(db: AsyncSession, payload: EventCreate, actor: User) -> E
     if payload.end_at <= payload.start_at:
         raise AppError("INVALID_EVENT_DATES", "Event end time must be after start time.")
 
+    now = datetime.now(timezone.utc)
+    initial_status = "PUBLISHED" if payload.publish_immediately else "DRAFT"
     event = Event(
         organization_id=payload.organization_id,
         festival_id=payload.festival_id,
@@ -163,6 +168,9 @@ async def create_event(db: AsyncSession, payload: EventCreate, actor: User) -> E
         contact_phone=payload.contact_phone or org.contact_phone,
         poster_url=payload.poster_url,
         banner_url=payload.banner_url,
+        payment_qr_url=payload.payment_qr_url,
+        payment_upi_id=payload.payment_upi_id.strip() if payload.payment_upi_id else None,
+        payment_instructions=payload.payment_instructions,
         start_at=payload.start_at,
         end_at=payload.end_at,
         reg_open_at=payload.reg_open_at,
@@ -174,7 +182,8 @@ async def create_event(db: AsyncSession, payload: EventCreate, actor: User) -> E
         is_featured=payload.is_featured,
         is_waitlist_enabled=payload.is_waitlist_enabled,
         visibility=payload.visibility,
-        status="DRAFT",
+        status=initial_status,
+        published_at=now if payload.publish_immediately else None,
         created_by=actor.id,
     )
     db.add(event)
@@ -302,6 +311,37 @@ async def update_event(db: AsyncSession, event_id: UUID, payload: EventUpdate, a
         organization_id=event.organization_id,
         event_id=event.id,
         after_json={k: str(v) for k, v in updates.items()},
+    )
+    await db.commit()
+    return await get_event_by_id_loaded(db, event.id)
+
+
+async def publish_event(db: AsyncSession, event_id: UUID, actor: User) -> Event:
+    """Allow the event-owning Admin (or Super Admin) to publish an event directly without waiting for Super Admin approval."""
+    event = await get_event_by_id_loaded(db, event_id)
+    can_approve = await user_has_permission(db, actor.id, "event:approve", organization_id=event.organization_id)
+    if not can_approve:
+        await require_scoped_permission(db, actor.id, "event:edit", organization_id=event.organization_id, event_id=event.id)
+
+    if event.status == "PUBLISHED":
+        return event
+    if event.status not in {"DRAFT", "PENDING_APPROVAL", "CHANGES_REQUESTED"}:
+        raise ConflictError(f"Cannot publish event from status '{event.status}'.")
+
+    prev = event.status
+    event.status = "PUBLISHED"
+    if not event.published_at:
+        event.published_at = datetime.now(timezone.utc)
+    db.add(EventApprovalHistory(event_id=event.id, from_status=prev, to_status="PUBLISHED", acted_by=actor.id))
+    await record_audit_log(
+        db,
+        action="EVENT_PUBLISHED",
+        entity_type="event",
+        entity_id=str(event.id),
+        actor_user_id=actor.id,
+        organization_id=event.organization_id,
+        event_id=event.id,
+        after_json={"from": prev, "to": "PUBLISHED"},
     )
     await db.commit()
     return await get_event_by_id_loaded(db, event.id)
